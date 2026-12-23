@@ -1,0 +1,22 @@
+.field-preferences {max-width:720px;margin:0 auto;padding:4px 0 30px;color:var(--kabaw-ink)}
+.field-preferences>header {padding:14px 0 22px;border-bottom:1px solid var(--kabaw-line)}
+.field-preferences>header small {color:var(--kabaw-muted);letter-spacing:.16em;font-size:11px;font-weight:700}
+.field-preferences>header h1 {font-size:32px;font-weight:720;letter-spacing:-.04em;margin-top:3px}
+.field-preferences>header p,.settings-note {font-size:14px;line-height:1.5;color:var(--kabaw-muted);margin-top:5px}
+.settings-group {padding:19px 0;border-bottom:1px solid var(--kabaw-line)}
+.settings-group h2 {font-size:17px;font-weight:700;margin-bottom:8px}
+.settings-choice {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;border-top:1px solid var(--kabaw-line);font-size:15px}
+.settings-choice>span {display:flex;align-items:center;gap:10px}
+.settings-choice>span svg {color:var(--kabaw-green)}
+.settings-choice :is(input[type=time],input[type=number],select) {max-width:145px;min-height:40px;padding:5px 10px;border:1px solid var(--kabaw-line);border-radius:10px;background:var(--kabaw-panel);color:var(--kabaw-ink);font-size:16px}
+.settings-choice input[type=checkbox] {width:23px;height:23px;accent-color:#26714a}
+.settings-choice [role=group] {display:flex;padding:3px;background:var(--kabaw-canvas);border-radius:12px}
+.settings-choice [role=group] button {padding:8px 12px;border-radius:9px;min-height:40px;color:var(--kabaw-muted);font-size:13px}
+.settings-choice [role=group] button[aria-pressed] {color:var(--kabaw-ink);background:var(--kabaw-panel);box-shadow:0 1px 3px #0002;font-weight:650}
+.settings-note {display:flex;align-items:flex-start;gap:9px;padding:10px 0}
+.settings-note svg {flex:none;margin-top:2px}
+.settings-permission {display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;width:100%;border:1px solid var(--kabaw-line);border-radius:12px;font-weight:600}
+.settings-permission:disabled {opacity:.7}
+.dark .settings-choice [role=group] {background:var(--kabaw-base)}
+.dark .settings-choice [role=group] button[aria-pressed] {background:var(--kabaw-raised);box-shadow:none}
+.dark .settings-choice input[type=checkbox] {accent-color:#89d5a4}

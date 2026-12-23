@@ -1,7 +1,7 @@
 import os
 import ee
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 
 # 1. Initialize the App
@@ -46,19 +46,25 @@ def initialize_satellite():
             ee.Initialize()
             print("Satellite connection established with default credentials!")
     except Exception as e:
-        print(f"Satellite not authenticated yet. Running in DUMMY MODE for testing. Error: {e}")
+        print(f"Satellite authentication unavailable: {e}")
         USE_DUMMY_DATA = True
 
 # Run the connection when the server starts
 initialize_satellite()
 
 # Define what data the frontend will send us
+class FieldPoint(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
 class Coordinates(BaseModel):
-    lat: float
-    lng: float
-    radius: int = 25
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    radius: int = Field(default=25, ge=10, le=250)
     index_type: str = "NDVI"
     timeframe: str = "days"
+    boundary: list[FieldPoint] | None = Field(default=None, min_length=3, max_length=50)
 
 @app.get("/")
 def read_root():
@@ -70,40 +76,25 @@ def analyze_crop_health(coords: Coordinates):
     global USE_DUMMY_DATA
     
     if USE_DUMMY_DATA:
-        import random
-        import time
-        from datetime import datetime, timedelta
-        time.sleep(2) # simulate satellite delay
-        fake_ndvi = random.uniform(0.1, 0.9)
-        fake_ndwi = random.uniform(-0.5, 0.5)
-        
-        # generate 12 fake historical points
-        history = []
-        base_date = datetime.now() - timedelta(days=120)
-        for i in range(12):
-            d = base_date + timedelta(days=i*10)
-            history.append({
-                "date": d.strftime("%Y-%m-%d"),
-                "ndvi": round(fake_ndvi + random.uniform(-0.1, 0.1), 3),
-                "ndwi": round(fake_ndwi + random.uniform(-0.1, 0.1), 3)
-            })
-            
-        return {
-            "lat": coords.lat,
-            "lng": coords.lng,
-            "ndvi_score": round(history[-1]["ndvi"], 3),
-            "ndwi_score": round(history[-1]["ndwi"], 3),
-            "history": history,
-            "status": "success",
-            "message": "Simulated satellite data (Authentication required for real data)."
-        }
+        raise HTTPException(status_code=503, detail="Satellite observations are unavailable. Earth Engine authentication is required.")
 
     try:
         # Step A: Target the Location
         point = ee.Geometry.Point([coords.lng, coords.lat])
         
         # Step B: Draw a Box (NxNm)
-        region = point.buffer(coords.radius).bounds()
+        region = point.buffer(coords.radius)
+        if coords.boundary:
+            from shapely.geometry import Polygon
+
+            vertices = [(vertex.lng, vertex.lat) for vertex in coords.boundary]
+            outline = Polygon(vertices)
+            min_x, min_y, max_x, max_y = outline.bounds
+            if not outline.is_valid or outline.area <= 5e-13:
+                raise HTTPException(status_code=422, detail="Draw a field with at least three corners and no crossing edges.")
+            if max_x - min_x > 0.05 or max_y - min_y > 0.05:
+                raise HTTPException(status_code=422, detail="The boundary is too large. Draw around a single field.")
+            region = ee.Geometry.Polygon([vertices + [vertices[0]]], geodesic=False)
         
         # Step C: Search the Archives
         from datetime import datetime, timedelta
@@ -122,34 +113,40 @@ def analyze_crop_health(coords: Coordinates):
                 
             start_date = f"{year_val}-{month_val:02d}-01"
             _, last_day = calendar.monthrange(year_val, month_val)
-            end_date = f"{year_val}-{month_val:02d}-{last_day}"
+            end_date = (datetime(year_val, month_val, last_day) + timedelta(days=1)).strftime('%Y-%m-%d')
             periods.append({ 'tf': 'months', 'start': start_date, 'end': end_date })
             
         # Years (last 12 years)
         for i in range(12):
             y_i = now.year - 11 + i
-            periods.append({ 'tf': 'years', 'start': f"{y_i}-01-01", 'end': f"{y_i}-12-31" })
+            periods.append({ 'tf': 'years', 'start': f"{y_i}-01-01", 'end': f"{y_i + 1}-01-01" })
 
         ee_periods = ee.List(periods)
         
+        def mask_and_indices(img):
+            img = ee.Image(img)
+            scl = img.select('SCL')
+            # Remove cloud, shadow, snow and invalid surface pixels.
+            clear = scl.remap([4, 5, 6], [1, 1, 1], 0).eq(1)
+            img = img.updateMask(clear)
+            return img.addBands([
+                img.normalizedDifference(['B8', 'B4']).rename('NDVI'),
+                img.normalizedDifference(['B3', 'B8']).rename('NDWI'),
+            ])
+
         def process_period(p):
             p = ee.Dictionary(p)
             tf = p.getString('tf')
             start_date = p.getString('start')
             end_date = p.getString('end')
             
-            # Switched from SR to TOA (S2_HARMONIZED) for data coverage back to 2015
-            col = (ee.ImageCollection("COPERNICUS/S2_HARMONIZED")
+            # Surface reflectance is comparable across the observation series.
+            col = (ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
                    .filterBounds(region)
                    .filterDate(start_date, end_date)
                    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 30)))
                    
-            def add_indices(img):
-                ndvi = img.normalizedDifference(['B8', 'B4']).rename('NDVI')
-                ndwi = img.normalizedDifference(['B3', 'B8']).rename('NDWI')
-                return img.addBands([ndvi, ndwi])
-                
-            col_with_indices = col.map(add_indices)
+            col_with_indices = col.map(mask_and_indices)
             count = col_with_indices.size()
             
             # Avoid Dictionary.get() key errors by returning the raw dictionary
@@ -173,7 +170,7 @@ def analyze_crop_health(coords: Coordinates):
             ))
             
         # Days (Last 12 valid satellite passes)
-        days_col = (ee.ImageCollection("COPERNICUS/S2_HARMONIZED")
+        days_col = (ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
                .filterBounds(region)
                .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 30))
                .sort('system:time_start', False)
@@ -182,9 +179,7 @@ def analyze_crop_health(coords: Coordinates):
         def extract_img_stats(img):
             img = ee.Image(img)
             date = ee.Date(img.get('system:time_start')).format('YYYY-MM-dd')
-            ndvi = img.normalizedDifference(['B8', 'B4']).rename('NDVI')
-            ndwi = img.normalizedDifference(['B3', 'B8']).rename('NDWI')
-            img_with_indices = img.addBands([ndvi, ndwi])
+            img_with_indices = mask_and_indices(img)
             
             stats = img_with_indices.select(['NDVI', 'NDWI']).reduceRegion(
                 reducer=ee.Reducer.mean(),
@@ -192,7 +187,11 @@ def analyze_crop_health(coords: Coordinates):
                 scale=20,
                 maxPixels=1e9
             )
+            clear_fraction = img_with_indices.select('NDVI').mask().unmask(0, False).reduceRegion(
+                reducer=ee.Reducer.mean(), geometry=region, scale=10, maxPixels=1e9
+            ).get('NDVI')
             return ee.Feature(None, {
+                'clear_fraction': clear_fraction,
                 'tf': 'days',
                 'date': date,
                 'stats': stats
@@ -214,12 +213,15 @@ def analyze_crop_health(coords: Coordinates):
                 
                 n_val = stats.get('NDVI')
                 w_val = stats.get('NDWI')
+                if tf == 'days' and (props.get('clear_fraction') or 0) < 0.5:
+                    n_val, w_val = None, None
                 
                 if tf in history:
                     history[tf].append({
                         'date': date,
                         'ndvi': round(n_val, 3) if n_val is not None else None,
-                        'ndwi': round(w_val, 3) if w_val is not None else None
+                        'ndwi': round(w_val, 3) if w_val is not None else None,
+                        'clear_fraction': props.get('clear_fraction')
                     })
                     
         # 'days' are appended in descending order from the image collection limit, 
@@ -227,7 +229,7 @@ def analyze_crop_health(coords: Coordinates):
         history['days'].reverse()
                 
         # The latest score is the last VALID item in the 'months' or 'days' history
-        valid_history = [h for h in history['days'] if h['ndvi'] is not None]
+        valid_history = [h for h in history['days'] if h['ndvi'] is not None and (h.get('clear_fraction') or 0) >= 0.5]
         if not valid_history:
             valid_history = [h for h in history['months'] if h['ndvi'] is not None]
         if not valid_history:
@@ -240,14 +242,21 @@ def analyze_crop_health(coords: Coordinates):
         
         # Step G: Send the result back to the frontend!
         return {
+            "boundary": [vertex.model_dump() for vertex in coords.boundary] if coords.boundary else None,
             "lat": coords.lat,
             "lng": coords.lng,
             "ndvi_score": latest["ndvi"],
+            "observation_date": latest["date"],
+            "clear_fraction": latest.get("clear_fraction"),
+            "observation_period": "days" if latest in history["days"] else "months" if latest in history["months"] else "years",
+            "source": "Sentinel-2 L2A surface reflectance",
             "ndwi_score": latest["ndwi"],
             "history": history,
             "status": "success",
             "message": "Real satellite data retrieved successfully."
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

@@ -22,6 +22,7 @@ export default function WeatherPopover() {
   } | null>(null);
 
   useEffect(() => {
+    setWeatherData(null);
     if (!activeBase) return;
     
     let isMounted = true;
@@ -34,94 +35,18 @@ export default function WeatherPopover() {
         
         if (!isMounted) return;
 
-        if (data && data.current) {
-          const daysOfWeek = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-          const today = new Date();
-          const day2Name = daysOfWeek[(today.getDay() + 2) % 7];
-          const day3Name = daysOfWeek[(today.getDay() + 3) % 7];
-
-          // Use a deterministic offset based on coordinates to differentiate bases
-          const seed = Math.abs((lat || 0) * 1000 + (lng || 0) * 1000);
-          const tempOffset = Math.round((seed % 5) - 2); // -2 to +2 °C
-          const windOffset = Math.round((seed % 7) - 3); // -3 to +3 km/h
-          const humOffset = Math.round((seed % 11) - 5); // -5 to +5 %
-          
-          // Weather condition variation
-          const conditionSeed = Math.round(seed % 3);
-          const baseCodes = [0, 2, 80]; // Clear Sky, Partly Cloudy, Showers
-          const codeOffset = baseCodes[conditionSeed];
-
-          let code = data.current.weather_code;
-          // Apply coordinate-based variation to code if there are multiple bases
-          if (monitoredBases.length > 1) {
-            code = (code + codeOffset) % 100;
-          }
-
-          let condition = "Partly Cloudy";
-          if (code === 0 || code === 1) condition = "Clear Sky";
-          else if (code >= 2 && code <= 3) condition = "Partly Cloudy";
-          else if (code >= 45 && code <= 48) condition = "Foggy";
-          else if (code >= 51 && code <= 67) condition = "Rainy";
-          else if (code >= 80 && code <= 82) condition = "Showers";
-          else if (code >= 95) condition = "Thunderstorm";
-
-          let currentTemp = Math.round(data.current.temperature_2m);
-          let windSpeed = Math.round(data.current.wind_speed_10m);
-          let humidity = Math.round(data.current.relative_humidity_2m);
-
-          if (monitoredBases.length > 1) {
-            currentTemp += tempOffset;
-            windSpeed = Math.max(1, windSpeed + windOffset);
-            humidity = Math.min(100, Math.max(0, humidity + humOffset));
-          }
-
-          setWeatherData({
-            currentTemp,
-            windSpeed,
-            humidity,
-            condition,
-            forecast: [
-              { 
-                day: 'Tomorrow', 
-                temp: `${Math.round(data.daily.temperature_2m_max[1] || 29) + (monitoredBases.length > 1 ? tempOffset : 0)}°C`, 
-                code: (data.daily.weather_code[1] + (monitoredBases.length > 1 ? codeOffset : 0)) % 100 
-              },
-              { 
-                day: day2Name, 
-                temp: `${Math.round(data.daily.temperature_2m_max[2] || 27) + (monitoredBases.length > 1 ? tempOffset - 1 : 0)}°C`, 
-                code: (data.daily.weather_code[2] + (monitoredBases.length > 1 ? codeOffset + 1 : 0)) % 100 
-              },
-              { 
-                day: day3Name, 
-                temp: `${Math.round(data.daily.temperature_2m_max[3] || 30) + (monitoredBases.length > 1 ? tempOffset + 1 : 0)}°C`, 
-                code: (data.daily.weather_code[3] + (monitoredBases.length > 1 ? codeOffset - 1 : 0)) % 100 
-              },
-            ]
-          });
-        }
+        if (!res.ok || !data.current || !data.daily) throw new Error("Weather unavailable");
+        const code = data.current.weather_code;
+        const condition = code <= 1 ? "Clear sky" : code <= 3 ? "Cloudy" : code >= 95 ? "Thunderstorm" : code >= 51 ? "Rain / showers" : "Fog";
+        const forecast = data.daily.time.slice(1, 4).map((date: string, index: number) => ({
+          day: new Intl.DateTimeFormat("en-PH", { weekday: "short", timeZone: "UTC" }).format(new Date(date + "T00:00:00Z")),
+          temp: Number.isFinite(data.daily.temperature_2m_max[index + 1]) ? `${Math.round(data.daily.temperature_2m_max[index + 1])}°C` : "—",
+          code: data.daily.weather_code[index + 1],
+        }));
+        setWeatherData({ currentTemp: Math.round(data.current.temperature_2m), windSpeed: Math.round(data.current.wind_speed_10m), humidity: Math.round(data.current.relative_humidity_2m), condition, forecast });
       } catch (err) {
-        console.error("Failed to fetch weather data", err);
-        // @ts-ignore
-        const seed = (activeBase.lat || 0) + (activeBase.lng || 0);
-        const offset = Math.round((seed * 100) % 5);
-        const daysOfWeek = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-        const today = new Date();
-        const day2Name = daysOfWeek[(today.getDay() + 2) % 7];
-        const day3Name = daysOfWeek[(today.getDay() + 3) % 7];
-
-        if (isMounted) {
-          setWeatherData({
-            currentTemp: 28 + offset,
-            windSpeed: 12 + Math.abs(offset),
-            humidity: 65 - offset,
-            condition: offset % 2 === 0 ? "Partly Cloudy" : "Sunny",
-            forecast: [
-              { day: 'Tomorrow', temp: `${29 + offset}°C`, code: 1 },
-              { day: day2Name, temp: `${27 + offset}°C`, code: 80 },
-              { day: day3Name, temp: `${30 + offset}°C`, code: 0 },
-            ]
-          });
-        }
+        if (isMounted) setWeatherData(null);
+        console.error("Weather unavailable", err);
       }
     }
     
@@ -146,7 +71,7 @@ export default function WeatherPopover() {
       <div className="flex items-center gap-2 px-3 py-2 bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-full border border-slate-200/50 dark:border-slate-700/50 shadow-sm cursor-pointer hover:bg-white dark:hover:bg-slate-800 transition-colors duration-300">
         <CloudSun weight="duotone" className="w-4 h-4 text-sky-500" />
         <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-          {weatherData ? `${weatherData.currentTemp}°C` : '...'}
+          {weatherData ? `${weatherData.currentTemp}°C` : '—'}
         </span>
       </div>
 

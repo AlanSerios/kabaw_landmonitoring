@@ -97,7 +97,7 @@ export default function NotificationsPopover() {
                       onClick={() => {
                         if (notif.title === 'Weekly Report Ready') {
                           setActiveReportMode('weekly');
-                          setActiveTab('reports');
+                          setActiveTab('dashboard');
                           setIsOpen(false);
                         } else if (notif.title === 'New Base Plotted' && notif.baseId) {
                           setNewlyAddedBaseId(notif.baseId);
@@ -127,7 +127,7 @@ export default function NotificationsPopover() {
               {/* View All Button */}
               <div className="p-2 border-t border-slate-100 dark:border-slate-800">
                 <button 
-                  onClick={() => { setActiveTab('reports'); setIsOpen(false); }}
+                  onClick={() => { setActiveTab('dashboard'); setIsOpen(false); }}
                   className="w-full py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
                 >
                   View all activity

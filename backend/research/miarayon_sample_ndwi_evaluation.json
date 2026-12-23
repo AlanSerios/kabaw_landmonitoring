@@ -1,0 +1,60 @@
+{
+  "status": "experimental",
+  "index": "ndwi",
+  "model": "google/timesfm-2.5-200m-transformers",
+  "interval": "calendar month",
+  "calendar_months": 60,
+  "observations": 53,
+  "training_gap_policy": "Linear interpolation of internal gaps up to two months using only pre-holdout data.",
+  "holdout_observations": 6,
+  "mean_absolute_error": {
+    "timesfm": 0.043315646253467045,
+    "persistence": 0.07611814133444628,
+    "seasonal": 0.05231298821170425
+  },
+  "holdout": [
+    {
+      "month_offset": -6,
+      "observed": -0.5952536442796803,
+      "timesfm": -0.5820919275283813,
+      "persistence": -0.551002131583611,
+      "seasonal": -0.6147880102117178
+    },
+    {
+      "month_offset": -5,
+      "observed": -0.513054221877448,
+      "timesfm": -0.5932546257972717,
+      "persistence": -0.5952536442796803,
+      "seasonal": -0.6001806483636719
+    },
+    {
+      "month_offset": -4,
+      "observed": -0.5865939493047884,
+      "timesfm": -0.574146568775177,
+      "persistence": -0.513054221877448,
+      "seasonal": -0.5983402957662318
+    },
+    {
+      "month_offset": -3,
+      "observed": -0.5832592820590587,
+      "timesfm": -0.5862388014793396,
+      "persistence": -0.5865939493047884,
+      "seasonal": -0.5964999431687918
+    },
+    {
+      "month_offset": -2,
+      "observed": -0.4557251790578907,
+      "timesfm": -0.5862470865249634,
+      "persistence": -0.5832592820590587,
+      "seasonal": -0.6256582363319604
+    },
+    {
+      "month_offset": -1,
+      "observed": -0.5815745942920286,
+      "timesfm": -0.560991644859314,
+      "persistence": -0.4557251790578907,
+      "seasonal": -0.5938716662987464
+    }
+  ],
+  "scope": "Univariate satellite-index forecast; no crop-loss, weather, or disease prediction."
+}

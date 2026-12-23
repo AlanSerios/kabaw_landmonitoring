@@ -1,404 +1,378 @@
-import { Globe, Leaf, Drop } from "@phosphor-icons/react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useAppStore } from "@/store";
+import { SetupProgress } from "./SetupProgress";
+import { Button } from "@/components/base/buttons/button";
+import { Chip } from "@/components/base/badges/chip";
+import { StatusDot } from "@/components/base/badges/status-dot";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
+import { Skeleton } from "./ui/boardui/skeleton";
+import { RiDropFill, RiLeafFill, RiLoader4Line, RiMap2Line, RiMapPin2Fill, RiRefreshLine } from "@remixicon/react";
+import { useAppStore, type FieldPoint } from "@/store";
 import dynamic from "next/dynamic";
-import { useState, useEffect } from "react";
-import Image from "next/image";
-import { t } from "@/lib/i18n";
 
 const Map = dynamic(() => import("@/components/Map"), { ssr: false });
 
-const INTRO_MESSAGES = [
-  "Welcome sa KABAW Space! Ako si Kuya Kabaw, ang digital na kalabaw na nagbabantay sa kalusugan ng sakahan mo gamit ang satellites.",
-  "Uy, kumusta! Ako nga pala si Kuya Kabaw. Pindot ka lang sa map para ma-check natin 'yung sitwasyon ng sakahan mo.",
-  "Hello boss! Kuya Kabaw reporting for duty. Ano, silipin na ba natin 'yung mga pananim mo? Pindot ka lang diyan sa mapa.",
-  "Kumusta po! Ako si Kuya Kabaw. Tara, tignan natin ang lagay ng sakahan niyo ngayon gamit itong mapa."
-];
-
-const OPTIMAL_MESSAGES = [
-  "Lupit! Ang ganda ng tubo ng mga tanim mo ngayon. Sakto lang 'yung tubig, chill ka muna.",
-  "Aba, mukhang walang problema dito ah! Napaka-healthy ng mga pananim natin ngayon. Keep it up boss!",
-  "Ang lusog ng mga tanim! Hindi mo na kailangan masyadong mag-alala sa patubig ngayon. Nice work!"
-];
-
-const WARNING_MESSAGES = [
-  "Boss, medyo uhaw 'yung mga tanim natin ah. Kailangan na siguro natin magpadaloy ng tubig bago pa matuyo nang tuluyan.",
-  "Medyo dry na 'yung lupa natin dito. Ingat tayo, baka magkulang sa tubig 'yung mga halaman. Paandarin na ba ang patubig?",
-  "Naku, umiinit yata. Pansin ko medyo natutuyo ang lupa. Siguro oras na para diligin nang kaunti ang mga pananim natin."
-];
-
-const ERROR_MESSAGES = [
-  "Naku po, parang walang masyadong tumutubo dito o kaya sobrang tuyo na ng lupa. Check natin mabuti baka kailangan na ng matinding aksyon.",
-  "Hala, medyo critical tayo dito boss. Parang sobrang nipis ng mga tanim at tuyong-tuyo ang lupa. Baka kailangan nating ayusin 'yung irrigation natin.",
-  "Teka lang, parang hindi maganda ang lagay ng mga tanim dito. Kailangan natin tutukan ito, baka kailangan na agad ng tubig at pataba."
-];
-
-const LOADING_MESSAGES = [
-  "Wait lang boss, kinakausap ko pa yung satellite. Loading...",
-  "Teka lang ha, sinisilip ko pa ng mabuti 'yang area na 'yan...",
-  "Processing... konting tiis lang at malalaman din natin ang sagot."
-];
-
-const RANDOM_THOUGHTS = [
-  "Hmm, magandang panahon para magtanim kung hindi masyadong mainit ngayon...",
-  "Alam mo ba na ang kalabaw ay pawisan din? Pero kailangan pa rin namin ng putik pampalamig!",
-  "Sana sapat ang ulan mamaya, para hindi na tayo maghirap sa patubig.",
-  "Kung may problema sa tanim, wag mahihiyang pindutin ang mapa ha?",
-  "Naisip ko lang, ang sarap siguro humiga sa damuhan ngayon.",
-  "Check lang natin lagi yung kalusugan ng tanim para masaganang ani natin boss!"
-];
-
-const INTERACTIVE_MESSAGES = [
-  "Aray! Nakikiliti ako d'yan!",
-  "Moo! Laging handang tumulong si Kuya Kabaw.",
-  "Kailangan mo ba ng payo tungkol sa ani?",
-  "Basta agrikultura, sagot kita!",
-  "Pindot ka lang sa mapa kung may gusto kang suriin."
-];
-
-const TypewriterText = ({ text }: { text: string }) => {
-  const words = text.split(" ");
-  return (
-    <motion.div 
-      initial="hidden"
-      animate="visible"
-      variants={{
-        hidden: { opacity: 0 },
-        visible: {
-          opacity: 1,
-          transition: { staggerChildren: 0.1, delayChildren: 0.3 }
-        }
-      }}
-      className="text-[10px] md:text-xs font-bold text-[#446e31] leading-snug tracking-tight text-center flex flex-wrap justify-center h-full items-center overflow-hidden"
-    >
-      <div>
-        {words.map((word, index) => (
-          <motion.span
-            key={index}
-            variants={{
-              hidden: { opacity: 0, y: 5 },
-              visible: { opacity: 1, y: 0 }
-            }}
-            className="inline-block mr-1"
-          >
-            {word}
-          </motion.span>
-        ))}
-      </div>
-    </motion.div>
-  );
-};
-
-// Kuya Kabaw Mascot Component
-function KuyaKabaw({ status, type, message, loading }: { status?: 'optimal' | 'warning' | 'error' | 'standby'; type?: 'intro' | 'result'; message?: string; loading?: boolean }) {
-  const [displayedMessage, setDisplayedMessage] = useState("Welcome sa KABAW Space! Ako si Kuya Kabaw, ang digital na kalabaw na nagbabantay sa kalusugan ng sakahan mo gamit ang satellites.");
-
-  useEffect(() => {
-    if (message) {
-      setDisplayedMessage(message);
-      return;
-    }
-
-    if (loading) {
-      setDisplayedMessage(LOADING_MESSAGES[Math.floor(Math.random() * LOADING_MESSAGES.length)]);
-      return;
-    }
-
-    if (status && status !== 'standby') {
-      let pool = INTRO_MESSAGES;
-      if (status === 'optimal') pool = OPTIMAL_MESSAGES;
-      else if (status === 'warning') pool = WARNING_MESSAGES;
-      else if (status === 'error') pool = ERROR_MESSAGES;
-      
-      setDisplayedMessage(pool[Math.floor(Math.random() * pool.length)]);
-      return;
-    }
-
-    // Default intro message on load
-    if (type === 'intro' || status === 'standby') {
-      setDisplayedMessage(INTRO_MESSAGES[Math.floor(Math.random() * INTRO_MESSAGES.length)]);
-    }
-
-    // Random thoughts interval when idle
-    const timer = setInterval(() => {
-      if (!loading && (!status || status === 'standby')) {
-        if (Math.random() > 0.3) {
-          setDisplayedMessage(RANDOM_THOUGHTS[Math.floor(Math.random() * RANDOM_THOUGHTS.length)]);
-        }
-      }
-    }, 15000);
-
-    return () => clearInterval(timer);
-  }, [status, type, message, loading]);
-
-  const handleMascotClick = () => {
-    setDisplayedMessage(INTERACTIVE_MESSAGES[Math.floor(Math.random() * INTERACTIVE_MESSAGES.length)]);
-  };
-
-  return (
-    <div className="flex flex-row-reverse items-end justify-end gap-0 pb-0 w-full px-5 md:px-8">
-      {/* Mascot Graphic */}
-      <motion.div 
-        initial={{ y: "40%", x: "0%", opacity: 0 }}
-        animate={{ y: "25%", x: "-5%", opacity: 1 }}
-        transition={{ ease: [0.32, 0.72, 0, 1], duration: 0.8 }}
-        className="w-32 h-32 md:w-64 md:h-64 shrink-0 relative z-[-1] drop-shadow-xl cursor-pointer hover:scale-105 transition-transform duration-300 mb-[-2rem]"
-        onClick={handleMascotClick}
-      >
-        <Image src="/uni_kuyawkabaw_mascot.svg" alt="Kuya Kabaw" fill className="object-contain object-bottom" />
-      </motion.div>
-      
-      {/* SVG Bubble with Typewriter Text */}
-      <motion.div 
-        key={displayedMessage}
-        initial={{ opacity: 0, scale: 0.95, x: 20, y: "10%" }}
-        animate={{ opacity: 1, scale: 1, x: 10, y: "0%" }}
-        transition={{ ease: [0.32, 0.72, 0, 1], duration: 0.7 }}
-        className="relative z-10 w-full flex justify-end"
-      >
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl md:rounded-3xl p-3 md:p-4 shadow-2xl border border-gray-100/50 relative w-full">
-          <TypewriterText text={displayedMessage} />
-          {/* Chat bubble tail pointing right */}
-          <div className="absolute top-1/2 -right-[8px] -translate-y-1/2 w-0 h-0 border-t-[8px] border-t-transparent border-l-[10px] border-l-white/95 border-b-[8px] border-b-transparent drop-shadow-md"></div>
-        </div>
-      </motion.div>
-    </div>
-  );
+function estimateAreaSqm(points: FieldPoint[]): number {
+  if (points.length < 3) return 0;
+  const meanLat = points.reduce((sum, p) => sum + p.lat, 0) / points.length;
+  const latM = 111320;
+  const lngM = 111320 * Math.cos((meanLat * Math.PI) / 180);
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    sum += a.lng * lngM * (b.lat * latM) - b.lng * lngM * (a.lat * latM);
+  }
+  return Math.abs(sum) / 2;
 }
 
-// FlipCard component for animated 3D Bento reveals (Pure CSS)
-function FlipCard({ label, score, icon: Icon, color: statusColor, bg: statusBg, border: statusBorder, iconBg, actionable, science }: any) {
-  const [isFlipped, setIsFlipped] = useState(false);
-
-  return (
-    <div 
-      className="relative w-full h-28 cursor-pointer group [perspective:1000px]"
-      onClick={() => setIsFlipped(!isFlipped)}
-    >
-      <div
-        className={`w-full h-full relative transition-transform duration-700 [transform-style:preserve-3d] ${isFlipped ? '[transform:rotateY(180deg)]' : ''}`}
-      >
-        {/* FRONT */}
-        <div 
-          className="absolute inset-0 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/50 dark:border-slate-700/50 rounded-2xl p-4 flex flex-col justify-between group-hover:shadow-md transition-shadow [backface-visibility:hidden]"
-        >
-          <div className="flex justify-between items-start">
-            <div className={`w-8 h-8 rounded-lg text-white flex items-center justify-center shadow-md ${iconBg}`}>
-              <Icon weight="duotone" className="w-4 h-4" />
-            </div>
-            <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-opacity duration-300">Tap to flip</div>
-          </div>
-          <div>
-            <div className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">{label}</div>
-            <div className="text-xl font-black text-slate-900 dark:text-slate-100">{score}</div>
-          </div>
-        </div>
-
-        {/* BACK */}
-        <div 
-          className={`absolute inset-0 rounded-2xl border p-4 ${statusBg} ${statusBorder} flex flex-col justify-center [backface-visibility:hidden] [transform:rotateY(180deg)]`}
-        >
-          <p className={`text-[11px] font-bold ${statusColor} mb-1 leading-tight line-clamp-2`}>{actionable}</p>
-          <p className={`text-[10px] font-medium opacity-80 ${statusColor} leading-tight line-clamp-3`}>{science}</p>
-        </div>
-      </div>
-    </div>
-  );
+function formatArea(sqm: number): string {
+  if (sqm >= 10000) return `≈ ${(sqm / 10000).toFixed(2)} ha`;
+  return `≈ ${Math.round(sqm).toLocaleString("en-PH")} m²`;
 }
 
-export default function DashboardTab({ 
-  loading, 
-  error, 
-  handleLocationSelect 
-}: { 
-  loading: boolean; 
-  error: string; 
+export default function DashboardTab({
+  loading,
+  error,
+  handleLocationSelect,
+}: {
+  loading: boolean;
+  error: string;
   handleLocationSelect: (lat: number, lng: number) => void;
 }) {
-  const { scanResult, mapCenter, scanRadius, selectedLocation, language } = useAppStore();
-  const currentStatus = scanResult ? (scanResult.ndvi_score > 0.6 ? 'optimal' : scanResult.ndvi_score >= 0.3 ? 'warning' : 'error') : (error ? 'error' : 'standby');
-  
-  // Live clock — client-only to avoid SSR hydration mismatch
-  const [clockTime, setClockTime] = useState("");
-  useEffect(() => {
-    const tick = () => setClockTime(new Date().toLocaleTimeString());
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, []);
+  const {
+    scanResult,
+    mapCenter,
+    scanRadius,
+    selectedLocation,
+    locationName,
+    isPlottingMainLocation,
+    setIsPlottingMainLocation,
+    farmDraft,
+    farmPin,
+    drawBoundary,
+    setDrawBoundary,
+    setFarmBoundary,
+    addMonitoredBase,
+    selectField,
+    farmerLanguage,
+    outlineClosed,
+    setOutlineClosed,
+    setFarmPin,
+  } = useAppStore();
 
-  const getVegetationStatus = (score: number) => {
-    if (score > 0.5) return { 
-      title: "Dense Vegetation", color: "text-emerald-700", bg: "bg-emerald-50", border: "border-emerald-200", iconBg: "bg-emerald-500", actionable: "Crops are in peak health.", science: "NDVI > 0.5" 
-    };
-    if (score >= 0.2) return { 
-      title: "Moderate Vegetation", color: "text-indigo-700", bg: "bg-indigo-50", border: "border-indigo-200", iconBg: "bg-indigo-500", actionable: "Monitor soil moisture.", science: "NDVI 0.2-0.5" 
-    };
-    return { 
-      title: "Bare Soil / Urban", color: "text-amber-700", bg: "bg-amber-50", border: "border-amber-200", iconBg: "bg-amber-500", actionable: "No significant agriculture.", science: "NDVI < 0.2" 
-    };
+  const ceb = farmerLanguage === "ceb";
+  const status = loading
+    ? ceb
+      ? "Gisusi ang lugar"
+      : "Checking area"
+    : error
+      ? ceb
+        ? "Walay datos"
+        : "Unavailable"
+      : scanResult
+        ? ceb
+          ? "Andam na ang datos"
+          : "Readings ready"
+        : selectedLocation
+          ? ceb
+            ? "Andam na susihon"
+            : "Ready to scan"
+          : ceb
+            ? "Pindota ang mapa aron susihon"
+            : "Tap the map to scan";
+
+  const location = selectedLocation
+    ? locationName || selectedLocation.lat.toFixed(4) + ", " + selectedLocation.lng.toFixed(4)
+    : "Talakag, Bukidnon";
+
+  const boundary = farmDraft?.boundary ?? [];
+  const cross = (a: (typeof boundary)[number], b: (typeof boundary)[number], c: (typeof boundary)[number]) =>
+    (b.lng - a.lng) * (c.lat - a.lat) - (b.lat - a.lat) * (c.lng - a.lng);
+  const edgesCross = boundary.some((start, index) => {
+    const end = boundary[(index + 1) % boundary.length];
+    return boundary.some((other, j) => {
+      if (j <= index + 1 || (index === 0 && j === boundary.length - 1)) return false;
+      const next = boundary[(j + 1) % boundary.length];
+      return cross(start, end, other) * cross(start, end, next) < 0 && cross(other, next, start) * cross(other, next, end) < 0;
+    });
+  });
+  const span = (key: "lat" | "lng") =>
+    Math.max(...boundary.map((point) => point[key])) - Math.min(...boundary.map((point) => point[key]));
+  const validBoundary =
+    boundary.length >= 3 &&
+    !edgesCross &&
+    span("lat") <= 0.05 &&
+    span("lng") <= 0.05 &&
+    Math.abs(
+      boundary.reduce((area, point, index) => {
+        const next = boundary[(index + 1) % boundary.length];
+        const origin = boundary[0];
+        return area + (point.lng - origin.lng) * (next.lat - origin.lat) - (next.lng - origin.lng) * (point.lat - origin.lat);
+      }, 0),
+    ) > 1e-12;
+
+  const estimatedArea = validBoundary ? formatArea(estimateAreaSqm(boundary)) : null;
+
+  const saveFarm = () => {
+    if (!farmDraft || (drawBoundary ? !validBoundary : !farmPin)) return;
+    const center = drawBoundary
+      ? {
+          lat: boundary.reduce((sum, point) => sum + point.lat, 0) / boundary.length,
+          lng: boundary.reduce((sum, point) => sum + point.lng, 0) / boundary.length,
+        }
+      : farmPin!;
+    addMonitoredBase({ ...farmDraft, ...center, boundary: drawBoundary ? boundary : undefined });
+    const saved = useAppStore.getState().monitoredBases.at(-1);
+    if (saved) selectField(saved.id);
+    setIsPlottingMainLocation(false);
+    if (saved) handleLocationSelect(saved.lat, saved.lng);
+    if (saved) useAppStore.setState({ activeTab: "today", completedField: saved.id });
   };
 
-  const getWaterStatus = (score: number) => {
-    if (score > 0.1) return { 
-      title: "Surface Water", color: "text-blue-700", bg: "bg-blue-50", border: "border-blue-200", iconBg: "bg-blue-500", actionable: "High water content.", science: "NDWI > 0.1" 
-    };
-    return { 
-      title: "Dry Land", color: "text-rose-700", bg: "bg-rose-50", border: "border-rose-200", iconBg: "bg-rose-500", actionable: "No surface water.", science: "NDWI < 0" 
-    };
-  };
+  const selectedField = useAppStore((state) =>
+    state.monitoredBases.find((field) => field.lat === selectedLocation?.lat && field.lng === selectedLocation?.lng),
+  );
+
+  const ndviReady = typeof scanResult?.ndvi_score === "number" && Number.isFinite(scanResult.ndvi_score);
+  const ndwiReady = typeof scanResult?.ndwi_score === "number" && Number.isFinite(scanResult.ndwi_score);
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 md:gap-6 min-h-[80vh] flex-1 w-full relative">
-      {/* Map Column */}
-      <div className="xl:col-span-7 flex flex-col bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden hover:shadow-md transition-all duration-500 min-h-[400px] md:min-h-[500px] xl:min-h-0 relative z-10">
-        <div className="flex-1 relative bg-slate-50 dark:bg-slate-900/50">
+    <div className={farmDraft ? "monitor-board monitor-board-setup" : "monitor-board"}>
+      {!farmDraft && (
+      <header className="flex flex-wrap items-end justify-between gap-3 px-0.5">
+        <div className="min-w-0">
+          <h1 className="text-title-1-medium text-text-primary">{ceb ? "Pagbantay sa uma" : "Field monitoring"}</h1>
+          <p className="mt-1 flex items-center gap-1.5 text-body-regular text-text-secondary">
+            <RiMapPin2Fill className="size-4 shrink-0 text-[var(--kabaw-green)]" aria-hidden />
+            <span className="truncate">{location}</span>
+          </p>
+        </div>
+        {selectedLocation && !loading && !isPlottingMainLocation && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="small"
+            leadingIcon={RiRefreshLine}
+            onClick={() => handleLocationSelect(selectedLocation.lat, selectedLocation.lng)}
+          >
+            {error
+              ? ceb
+                ? "Sulayi pag-usab"
+                : "Retry scan"
+              : scanResult
+                ? ceb
+                  ? "Susiha pag-usab"
+                  : "Refresh scan"
+                : ceb
+                  ? "Susiha ang uma"
+                  : "Scan field"}
+          </Button>
+        )}
+      </header>
+      )}
+
+      {/* BoardUI Nested Map Surface */}
+      <section id="field-map" className="monitor-grid flex flex-col gap-2! rounded-2xl bg-background-secondary-default p-2">
+        {isPlottingMainLocation && !farmDraft && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-1">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-2lg bg-background-inner-default text-[var(--kabaw-green)] shadow-card">
+                <RiMap2Line className="size-5" aria-hidden />
+              </span>
+              <div>
+                <h2 className="text-body-medium text-text-primary">{ceb ? "Mapa sa uma" : "Field map"}</h2>
+                <p className="text-caption-1-regular text-text-secondary">
+                  {ceb ? "Pindota ang imong uma sa mapa." : "Choose your field on the map."}
+                </p>
+              </div>
+            </div>
+            <Button type="button" variant="ghost" size="small" onClick={() => setIsPlottingMainLocation(false)}>
+              {ceb ? "Kanselahon" : "Cancel"}
+            </Button>
+          </div>
+        )}
+
+        {farmDraft && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2lg bg-background-inner-default px-3.5 py-2.5 shadow-card">
+            <div className="min-w-0">
+              <SetupProgress step={2} bisaya={ceb} />
+              <strong className="mt-1 block text-headline-medium text-text-primary [overflow-wrap:anywhere]">{farmDraft.name}</strong>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SegmentedControl
+                aria-label={ceb ? "Paagi sa pagpili sa uma" : "Mapping method"}
+                selectedKeys={new Set([drawBoundary ? "boundary" : "pin"])}
+                onSelectionChange={(keys) => {
+                  const next = [...keys][0];
+                  if (next === "boundary" || next === "pin") setDrawBoundary(next === "boundary");
+                }}
+              >
+                <SegmentedControlItem id="boundary">{ceb ? "Utlanan" : "Boundary"}</SegmentedControlItem>
+                <SegmentedControlItem id="pin">{ceb ? "Pin" : "Drop pin"}</SegmentedControlItem>
+              </SegmentedControl>
+              <Button type="button" variant="ghost" size="small" onClick={() => setIsPlottingMainLocation(false)}>
+                {ceb ? "Kanselahon" : "Cancel"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="field-map-frame overflow-hidden rounded-2lg shadow-card">
           <Map onLocationSelect={handleLocationSelect} radius={scanRadius} mapCenter={mapCenter} selectedLocation={selectedLocation} />
         </div>
-      </div>
 
-      {/* Control Panel Column */}
-      <div className="xl:col-span-5 flex flex-col gap-4 md:gap-6 mt-44 md:mt-52 xl:mt-36 relative z-20">
-        
-        {/* Kuya Kabaw Peeking Mascot */}
-        <div className="absolute bottom-full left-0 right-0 z-[-1] flex justify-end items-end mb-1 pointer-events-none">
-           <div className="pointer-events-auto flex justify-end w-full">
-             <KuyaKabaw status={currentStatus as 'optimal' | 'warning' | 'error' | 'standby'} loading={loading} message={error} />
-           </div>
-        </div>
-
-        {/* Mission Control Panel */}
-        <div className="bg-white dark:bg-slate-900 rounded-[2rem] shadow-sm border border-slate-200 dark:border-slate-800 p-5 md:p-8 hover:shadow-md transition-all duration-500 relative z-10">
-          <h2 className="font-bold uppercase tracking-widest text-[10px] md:text-xs text-slate-400 mb-4 md:mb-6">KABAW Command Center</h2>
-          
-          <div className="flex items-center gap-4 md:gap-8 mb-6 md:mb-8">
-            <div className="relative w-16 h-16 md:w-24 md:h-24 shrink-0">
-              <motion.div 
-                animate={
-                  currentStatus === 'standby' ? { scale: [1, 1.05, 1], opacity: [0.3, 0.5, 0.3] } :
-                  currentStatus === 'optimal' ? { scale: [1, 1.1, 1], opacity: [0.6, 0.8, 0.6] } :
-                  { scale: [1, 1.2, 1], opacity: [0.8, 1, 0.8] }
-                }
-                transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                className={`absolute inset-0 rounded-full blur-xl ${
-                  currentStatus === 'optimal' ? 'bg-emerald-500' :
-                  currentStatus === 'error' || currentStatus === 'warning' ? 'bg-rose-500' :
-                  'bg-slate-400'
-                }`}
-              />
-              <div className={`relative w-full h-full rounded-full shadow-[inset_0_-4px_8px_rgba(0,0,0,0.2)] border-4 ${
-                currentStatus === 'optimal' ? 'bg-emerald-400 border-emerald-300' :
-                currentStatus === 'error' || currentStatus === 'warning' ? 'bg-rose-400 border-rose-300' :
-                'bg-slate-300 border-slate-200'
-              }`} />
-            </div>
-
-            <div>
-              <div className="text-[10px] font-bold text-slate-400 tracking-widest uppercase mb-1">{t('status', language)}</div>
-              <div className={`text-2xl font-bold uppercase tracking-tight mb-2 ${
-                currentStatus === 'optimal' ? 'text-emerald-600 dark:text-emerald-400' :
-                currentStatus === 'error' || currentStatus === 'warning' ? 'text-rose-600 dark:text-rose-400' :
-                'text-slate-600 dark:text-slate-300'
-              }`}>
-                {loading ? t('analyzing', language) : currentStatus === 'standby' ? t('standby', language) : currentStatus === 'optimal' ? t('optimal', language) : t('warning', language)}
-              </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tracking-wider bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 inline-block">
-                SYS: <span className="text-emerald-500 dark:text-emerald-400 font-bold">ON</span> | {clockTime || '—'} UTC
-              </div>
+        {farmDraft && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2lg bg-background-inner-default px-3.5 py-2.5 shadow-card">
+            <p role="status" className="min-w-0 flex-1 text-body-regular text-text-secondary">
+              {drawBoundary ? (
+                <>
+                  <b className="font-semibold text-text-primary tabular-nums">
+                    {boundary.length} {ceb ? "ka kanto" : boundary.length === 1 ? "corner" : "corners"}
+                    {estimatedArea ? ` · ${estimatedArea}` : ""}
+                  </b>{" "}
+                  ·{" "}
+                  {boundary.length < 3
+                    ? ceb
+                      ? "Pindota ang matag kanto sa uma. Kinahanglan labing menos tulo."
+                      : "Tap at least three corners around the field."
+                    : !validBoundary
+                      ? ceb
+                        ? "Susiha ang sukod ug ayaw ipagkrus ang mga linya."
+                        : "Check the field size and avoid crossing edges."
+                      : outlineClosed
+                        ? ceb
+                          ? "Sirado na ang utlanan. Susiha una ang porma."
+                          : "Outline closed. Check it before saving."
+                        : boundary.length >= 50
+                          ? ceb
+                            ? "Kutob sa 50 ka kanto. Isira ang utlanan."
+                            : "50-corner limit. Close the outline."
+                          : ceb
+                            ? "Pindota ang unang kanto aron masira ang utlanan."
+                            : "Tap the first corner to close, or add another."}
+                </>
+              ) : farmPin ? (
+                ceb ? (
+                  "Nabutang na ang pin. Pindota ang mapa aron ibalhin."
+                ) : (
+                  "Pin placed. Tap again to move it."
+                )
+              ) : ceb ? (
+                "Pindota ang tunga sa imong uma."
+              ) : (
+                "Tap the center of your field."
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {drawBoundary && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="small"
+                  data-haptic
+                  disabled={!boundary.length}
+                  onClick={() => (outlineClosed ? setOutlineClosed(false) : setFarmBoundary(boundary.slice(0, -1)))}
+                >
+                  {ceb ? "Ibalik" : "Undo"}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="small"
+                data-haptic
+                disabled={drawBoundary ? !boundary.length : !farmPin}
+                onClick={() => (drawBoundary ? setFarmBoundary([]) : setFarmPin(null))}
+              >
+                {ceb ? "Sugdi usab" : "Reset"}
+              </Button>
+              {drawBoundary && validBoundary && !outlineClosed ? (
+                <Button type="button" variant="primary" size="small" data-haptic onClick={() => setOutlineClosed(true)}>
+                  {ceb ? "Isira ang utlanan" : "Close outline"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="small"
+                  data-haptic
+                  disabled={drawBoundary ? !validBoundary : !farmPin}
+                  onClick={saveFarm}
+                >
+                  {ceb ? "I-save ang uma" : "Save field"}
+                </Button>
+              )}
             </div>
           </div>
+        )}
 
-          {/* Bento Grid Layout */}
-          <div className="grid grid-cols-2 gap-3">
-            {/* Primary Sensor Card */}
-            <div className="col-span-2 bg-slate-50 dark:bg-slate-800/50 border border-slate-200/50 dark:border-slate-700/50 rounded-2xl p-4 flex items-center justify-between hover:shadow-sm transition-all duration-300 cursor-default">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-[1rem] bg-slate-800 text-white flex items-center justify-center shadow-md"><Globe weight="duotone" className="w-6 h-6" /></div>
-                <div>
-                  <div className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">{t('primarySensor', language)}</div>
-                  <div className="text-sm font-bold text-slate-700 dark:text-slate-200">SENTINEL-2 ORBITAL</div>
-                </div>
+        {/* Sentinel-2 Telemetry Strip (BoardUI Inner Band) */}
+        {!farmDraft && (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2lg bg-background-inner-default px-3.5 py-2.5 shadow-card">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption-1-medium text-text-secondary">
+                <strong className="text-body-medium text-text-primary">Sentinel-2</strong>
+                <span>{selectedField?.boundary ? (ceb ? "Utlanan sa uma" : "Field boundary") : `${scanRadius} m ${ceb ? "sukod" : "radius"}`}</span>
+                {scanResult && (
+                  <span className="tabular-nums">
+                    {ceb ? "Naobserbahan · " : "Observed · "}
+                    {scanResult.observation_date || (ceb ? "Walay petsa" : "Date unavailable")}
+                  </span>
+                )}
               </div>
-              <div className="px-3 py-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-full text-xs font-bold uppercase tracking-wider border border-emerald-200/50 dark:border-emerald-700/50">{t('online', language)}</div>
+              <Chip variant="caption" color={loading || scanResult ? "lime" : "soft"} className="gap-1.5" role="status">
+                {loading ? (
+                  <RiLoader4Line className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+                ) : scanResult ? (
+                  <StatusDot color="green" halo={false} />
+                ) : (
+                  <span className="inline-block size-1.5 shrink-0 rounded-full bg-text-tertiary/60" aria-hidden />
+                )}
+                {status}
+              </Chip>
             </div>
-            
-            {/* Vegetation Flip Card */}
-            {(() => {
-              const status = scanResult ? getVegetationStatus(scanResult.ndvi_score) : null;
-              return status ? (
-                <FlipCard 
-                  {...status}
-                  label={t('cropHealth', language)}
-                  score={scanResult!.ndvi_score.toFixed(2)}
-                  icon={Leaf}
-                />
-              ) : (
-                <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200/50 dark:border-slate-700/50 rounded-2xl p-4 flex flex-col justify-between h-28 cursor-default">
-                  <div className="flex justify-between items-start">
-                    <div className="w-8 h-8 rounded-lg bg-slate-200 text-slate-400 flex items-center justify-center"><Leaf weight="duotone" className="w-4 h-4" /></div>
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{loading ? t('analyzing', language) : t('standby', language)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">{t('cropHealth', language)}</div>
-                    <div className="text-xl font-black text-slate-300">--</div>
-                  </div>
-                </div>
-              );
-            })()}
 
-            {/* Moisture Flip Card */}
-            {(() => {
-              // Using the same logic block, just swapping text to Moisture for demonstration
-              const status = scanResult ? getWaterStatus(scanResult.ndwi_score) : null;
-              return status ? (
-                <FlipCard 
-                  {...status}
-                  label={t('moistureLevel', language)}
-                  score={scanResult!.ndwi_score.toFixed(2)}
-                  icon={Drop}
-                />
-              ) : (
-                <div className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200/50 dark:border-slate-700/50 rounded-2xl p-4 flex flex-col justify-between h-28 cursor-default">
-                  <div className="flex justify-between items-start">
-                    <div className="w-8 h-8 rounded-lg bg-slate-200 text-slate-400 flex items-center justify-center"><Drop weight="duotone" className="w-4 h-4" /></div>
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{loading ? t('analyzing', language) : t('standby', language)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">{t('moistureLevel', language)}</div>
-                    <div className="text-xl font-black text-slate-300">--</div>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        </div>
+            {error && !loading && (
+              <p role="alert" className="rounded-2lg border border-border-button-default bg-background-inner-default px-3.5 py-2.5 text-body-regular text-text-primary shadow-card">
+                {error}
+              </p>
+            )}
 
-        {/* Re-usable analysis logic */}
-        <AnimatePresence mode="wait">
-          {!scanResult && !loading && !error && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-              <div className="rounded-3xl border p-7 mb-2 mt-4 bg-slate-50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-700">
-                <h2 className="font-bold uppercase tracking-widest text-xs flex items-center gap-2 text-slate-700 dark:text-slate-300 mb-3">
-                  <Globe weight="bold" className="w-4 h-4" /> System Explanation
-                </h2>
-                <p className="text-sm font-medium text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
-                  Welcome to the KABAW Orbital Crop & Land Monitoring System. This dashboard connects directly to the <strong className="text-slate-900 dark:text-slate-200">Sentinel-2 Satellite</strong> API to provide real-time agricultural telemetry.
-                </p>
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
-                    <span className="font-bold">NDVI (Vegetation):</span> Measures plant health and crop density.
+            {(loading || scanResult) && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-busy={loading}>
+                <div className="flex items-center justify-between gap-3 rounded-2lg bg-background-inner-default px-3.5 py-3 shadow-card">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-2lg bg-background-secondary-default text-[var(--kabaw-green)]">
+                      <RiLeafFill className="size-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-body-medium text-text-primary">{ceb ? "Pagkalunhaw sa tanom" : "Vegetation greenness"}</p>
+                      <p className="text-caption-1-regular text-text-secondary">NDVI</p>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
-                    <span className="font-bold">NDWI (Moisture):</span> Detects surface water and irrigation levels.
+                  <strong className="shrink-0 text-title-1-medium text-text-primary tabular-nums">
+                    {loading ? <Skeleton shape="text" className="h-7 w-14" /> : ndviReady ? scanResult!.ndvi_score.toFixed(2) : "—"}
+                  </strong>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-2lg bg-background-inner-default px-3.5 py-3 shadow-card">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-2lg bg-background-secondary-default text-[var(--kabaw-green)]">
+                      <RiDropFill className="size-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-body-medium text-text-primary">{ceb ? "Tubig sa ibabaw" : "Surface water indicator"}</p>
+                      <p className="text-caption-1-regular text-text-secondary">NDWI</p>
+                    </div>
                   </div>
+                  <strong className="shrink-0 text-title-1-medium text-text-primary tabular-nums">
+                    {loading ? <Skeleton shape="text" className="h-7 w-14" /> : ndwiReady ? scanResult!.ndwi_score.toFixed(2) : "—"}
+                  </strong>
                 </div>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

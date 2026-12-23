@@ -1,24 +1,27 @@
-# KABAW Land Monitoring System 🌍🛰️
+# KABAW
 
-Welcome to the **KABAW Land Monitoring System**, an advanced, full-stack satellite telemetry dashboard designed for real-time agricultural and environmental analysis.
+KABAW supports farming decisions by bringing local weather forecasts, dated satellite observations and farmers' own field notes together. The initial design focuses on corn, cabbage, potatoes and carrots in Talakag, Bukidnon.
 
-## 🎯 The Mission
-The mission of **KABAW** is to empower farmers, environmental researchers, and local governments with accessible, high-grade satellite analytics. By leveraging data directly from orbit, KABAW helps users monitor crop health, detect drought conditions, and identify potential flooding across their lands without needing expensive physical sensors on the ground.
+- **Today:** selected field, forecast, and practical planning prompts.
+- **My Farm:** approximate field location and radius, crop, variety, planting date, growth stage, water access and observations.
+- **Outlook:** seven-day Open-Meteo forecast and links to official PAGASA advisories.
+- **Records:** saved satellite observations, history and reports.
 
-## ⚙️ How It Works
-KABAW connects directly to **Google Earth Engine** and processes multispectral imagery from the **Sentinel-2** orbital satellite. When a user selects a location on the dashboard map, the backend engine immediately performs complex orbital mathematics on the raw light wavelengths reflecting off the Earth's surface to calculate two critical indices simultaneously:
+The green and white workspace uses BoardUI-inspired components and offers a Bisaya option for the farmer guidance. Local records work without an account.
 
-### 🌱 1. NDVI (Normalized Difference Vegetation Index)
-* **What it is:** A measure of live green vegetation.
-* **How it works:** Healthy plants absorb red light for photosynthesis but strongly reflect near-infrared light. KABAW calculates the difference between these two bands.
-* **The Result:** A high NDVI score indicates dense, healthy, and thriving crops or forests. A low or negative score indicates bare soil, dead crops, or urban infrastructure.
+## Data interpretation
 
-### 💧 2. NDWI (Normalized Difference Water Index)
-* **What it is:** A measure of liquid water and soil moisture.
-* **How it works:** KABAW measures the absorption of near-infrared and short-wave infrared light by water molecules.
-* **The Result:** A high NDWI score reveals standing water, flooding, or extremely saturated soil. A low score indicates dry land, helping to detect early drought conditions before plants begin to suffer.
+Sentinel-2 Level-2A imagery is processed through Google Earth Engine. Cloud, shadow and invalid pixels are masked. NDVI is calculated from near-infrared and red light and describes vegetation reflectance. NDWI is calculated from green and near-infrared light and can indicate exposed surface water. Values depend on land cover, crop stage, acquisition date and image quality. Field checks remain important before making decisions.
 
----
+Open-Meteo supplies model forecasts. PAGASA advisories are linked separately. If satellite authentication or observations are unavailable, the app reports that status.
+
+## Optional account backup
+
+Create a Supabase project, apply the SQL migration under `supabase/migrations`, and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the frontend environment. The account menu supports email authentication and explicit backup and restore. The database restricts each private workspace to its authenticated owner.
+
+## Experimental prediction research
+
+The backend includes `export_satellite_series.py` to export monthly satellite readings and coverage for a selected area. `research_forecast.py` evaluates TimesFM against persistence and seasonal baselines over six observed holdout months. Install optional dependencies from `requirements-research.txt` to run the experiment. The model uses historical satellite-index values; integrated weather covariates and crop-specific validation are future research.
 
 ## 💻 Tech Stack
 * **Frontend:** Next.js (React), Tailwind CSS, Framer Motion, Leaflet Maps
