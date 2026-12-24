@@ -1,14 +1,31 @@
-import { SetupProgress } from "./SetupProgress";
+"use client";
+
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import { useDebouncedCallback } from "use-debounce";
+import {
+  RiArrowLeftLine,
+  RiCheckLine,
+  RiDropFill,
+  RiLeafFill,
+  RiLoader4Line,
+  RiMap2Line,
+  RiMapPin2Fill,
+  RiRefreshLine,
+} from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 import { Chip } from "@/components/base/badges/chip";
 import { StatusDot } from "@/components/base/badges/status-dot";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
+import { SearchField } from "./ui/boardui/dashboard";
 import { Skeleton } from "./ui/boardui/skeleton";
-import { RiDropFill, RiLeafFill, RiLoader4Line, RiMap2Line, RiMapPin2Fill, RiRefreshLine } from "@remixicon/react";
-import { useAppStore, type FieldPoint } from "@/store";
-import dynamic from "next/dynamic";
+import { OnboardingProgressHeader } from "./OnboardingWelcome";
+import { useAppStore, type FieldPoint, type MonitoredBase } from "@/store";
+import { crops } from "./FarmerWorkspace";
 
 const Map = dynamic(() => import("@/components/Map"), { ssr: false });
+
+type PinSearchResult = { lat: string; lon: string; display_name: string };
 
 function estimateAreaSqm(points: FieldPoint[]): number {
   if (points.length < 3) return 0;
@@ -33,14 +50,21 @@ export default function DashboardTab({
   loading,
   error,
   handleLocationSelect,
+  onboarding = false,
+  onBack,
+  onOnboardingConfirm,
 }: {
   loading: boolean;
   error: string;
   handleLocationSelect: (lat: number, lng: number) => void;
+  onboarding?: boolean;
+  onBack?: () => void;
+  onOnboardingConfirm?: (fieldInput: Omit<MonitoredBase, "id" | "dateAdded">) => Promise<void>;
 }) {
   const {
     scanResult,
     mapCenter,
+    setMapCenter,
     scanRadius,
     selectedLocation,
     locationName,
@@ -57,9 +81,34 @@ export default function DashboardTab({
     outlineClosed,
     setOutlineClosed,
     setFarmPin,
+    setToastMessage,
   } = useAppStore();
 
-  const ceb = farmerLanguage === "ceb";
+  const [pinQuery, setPinQuery] = useState("");
+  const [pinResults, setPinResults] = useState<PinSearchResult[]>([]);
+  const [showPinResults, setShowPinResults] = useState(false);
+  const [savingOnboarding, setSavingOnboarding] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
+  const searchPlaces = useDebouncedCallback(async (query: string) => {
+    if (query.trim().length < 3) {
+      setPinResults([]);
+      setShowPinResults(false);
+      return;
+    }
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=5`,
+      );
+      const data: unknown = await res.json();
+      setPinResults(Array.isArray(data) ? (data as PinSearchResult[]) : []);
+      setShowPinResults(true);
+    } catch {
+      setPinResults([]);
+    }
+  }, 450);
+
+  const ceb = !onboarding && farmerLanguage === "ceb";
   const status = loading
     ? ceb
       ? "Gisusi ang lugar"
@@ -92,7 +141,10 @@ export default function DashboardTab({
     return boundary.some((other, j) => {
       if (j <= index + 1 || (index === 0 && j === boundary.length - 1)) return false;
       const next = boundary[(j + 1) % boundary.length];
-      return cross(start, end, other) * cross(start, end, next) < 0 && cross(other, next, start) * cross(other, next, end) < 0;
+      return (
+        cross(start, end, other) * cross(start, end, next) < 0 &&
+        cross(other, next, start) * cross(other, next, end) < 0
+      );
     });
   });
   const span = (key: "lat" | "lng") =>
@@ -106,26 +158,58 @@ export default function DashboardTab({
       boundary.reduce((area, point, index) => {
         const next = boundary[(index + 1) % boundary.length];
         const origin = boundary[0];
-        return area + (point.lng - origin.lng) * (next.lat - origin.lat) - (next.lng - origin.lng) * (point.lat - origin.lat);
+        return (
+          area +
+          (point.lng - origin.lng) * (next.lat - origin.lat) -
+          (next.lng - origin.lng) * (point.lat - origin.lat)
+        );
       }, 0),
     ) > 1e-12;
 
   const estimatedArea = validBoundary ? formatArea(estimateAreaSqm(boundary)) : null;
 
-  const saveFarm = () => {
-    if (!farmDraft || (drawBoundary ? !validBoundary : !farmPin)) return;
+  const saveFarm = async () => {
+    if (!farmDraft || (drawBoundary ? !validBoundary : !farmPin) || savingOnboarding) return;
     const center = drawBoundary
       ? {
           lat: boundary.reduce((sum, point) => sum + point.lat, 0) / boundary.length,
           lng: boundary.reduce((sum, point) => sum + point.lng, 0) / boundary.length,
         }
       : farmPin!;
-    addMonitoredBase({ ...farmDraft, ...center, boundary: drawBoundary ? boundary : undefined });
+    const fieldPayload: Omit<MonitoredBase, "id" | "dateAdded"> = {
+      ...farmDraft,
+      ...center,
+      boundary: drawBoundary ? boundary : undefined,
+    };
+
+    if (onboarding && onOnboardingConfirm) {
+      setSavingOnboarding(true);
+      setSaveError("");
+      try {
+        await onOnboardingConfirm(fieldPayload);
+      } catch (err) {
+        setSaveError(err instanceof Error ? err.message : "Unable to finish account setup.");
+      } finally {
+        setSavingOnboarding(false);
+      }
+      return;
+    }
+
+    addMonitoredBase(fieldPayload);
     const saved = useAppStore.getState().monitoredBases.at(-1);
     if (saved) selectField(saved.id);
     setIsPlottingMainLocation(false);
-    if (saved) handleLocationSelect(saved.lat, saved.lng);
-    if (saved) useAppStore.setState({ activeTab: "today", completedField: saved.id });
+    if (saved) {
+      handleLocationSelect(saved.lat, saved.lng);
+      setToastMessage({
+        type: "success",
+        title: ceb ? "Andam na ang uma" : "Field ready",
+        text: ceb
+          ? `Natipigan na ang ${saved.name}. Gikuha ang panahon ug satellite readings.`
+          : `${saved.name} is saved and tracking local weather & Sentinel-2 passes.`,
+      });
+    }
+    useAppStore.setState({ activeTab: "today", hasCompletedOnboarding: true });
   };
 
   const selectedField = useAppStore((state) =>
@@ -135,9 +219,291 @@ export default function DashboardTab({
   const ndviReady = typeof scanResult?.ndvi_score === "number" && Number.isFinite(scanResult.ndvi_score);
   const ndwiReady = typeof scanResult?.ndwi_score === "number" && Number.isFinite(scanResult.ndwi_score);
 
+  const selectPinSearchResult = (item: PinSearchResult) => {
+    const lat = Number.parseFloat(item.lat);
+    const lng = Number.parseFloat(item.lon);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      setMapCenter({ lat, lng });
+      setPinQuery(item.display_name.split(",")[0] ?? "");
+      setShowPinResults(false);
+    }
+  };
+
+  // Step 4 (Mandatory Onboarding Pinning) & Post-Onboarding New Field Pinning
+  if (farmDraft) {
+    const cropLabel = farmDraft.crop ? crops[farmDraft.crop] : null;
+    return (
+      <div
+        className={
+          onboarding
+            ? "mx-auto flex min-h-dvh w-full max-w-[1120px] flex-col gap-3 pb-[max(16px,env(safe-area-inset-bottom))]"
+            : "mx-auto flex w-full max-w-[1120px] flex-col gap-3"
+        }
+      >
+        {onboarding && (
+          <OnboardingProgressHeader
+            step={4}
+            totalSteps={4}
+            onBack={onBack}
+            backLabel="Back to field details"
+          />
+        )}
+
+        <div className={onboarding ? "flex flex-1 flex-col gap-3 px-3 sm:px-6" : "flex flex-col gap-3"}>
+          {/* Top HIG Pinning Header (no Skip button) */}
+          <header className="flex flex-wrap items-center justify-between gap-2.5 rounded-[22px] border border-border-button-default bg-background-inner-default px-4 py-3 shadow-card">
+            <div className="flex min-w-0 items-center gap-2.5">
+              {!onboarding && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="small"
+                  leadingIcon={RiArrowLeftLine}
+                  data-haptic
+                  onClick={() => setIsPlottingMainLocation(false)}
+                  className="min-h-[40px] shrink-0 rounded-full! px-3.5"
+                >
+                  {ceb ? "Kanselahon" : "Cancel"}
+                </Button>
+              )}
+              <div className="min-w-0">
+                <h1 className="truncate text-[18px] leading-tight font-semibold tracking-[-0.02em] text-text-primary">
+                  {drawBoundary
+                    ? ceb
+                      ? "Markahi ang utlanan"
+                      : "Draw field boundary"
+                    : ceb
+                      ? "Itudlo ang imong uma"
+                      : "Pin your farm"}
+                </h1>
+                <p className="truncate text-caption-1-regular text-text-secondary">
+                  {farmDraft.name}
+                  {cropLabel ? ` · ${cropLabel}` : ""}
+                </p>
+              </div>
+            </div>
+
+            <SegmentedControl
+              aria-label={ceb ? "Paagi sa pagpili sa uma" : "Mapping method"}
+              selectedKeys={new Set([drawBoundary ? "boundary" : "pin"])}
+              onSelectionChange={(keys) => {
+                const next = [...keys][0];
+                if (next === "boundary" || next === "pin") setDrawBoundary(next === "boundary");
+              }}
+            >
+              <SegmentedControlItem id="pin">{ceb ? "Pin" : "Drop pin"}</SegmentedControlItem>
+              <SegmentedControlItem id="boundary">{ceb ? "Utlanan" : "Boundary"}</SegmentedControlItem>
+            </SegmentedControl>
+          </header>
+
+          {/* Barangay / Town Quick Search */}
+          <div className="relative z-[500]">
+            <SearchField
+              id="pin-location-search"
+              name="pin-location-search"
+              value={pinQuery}
+              placeholder={
+                ceb
+                  ? "Pangita og lungsod o barangay (pananglitan, Talakag)"
+                  : "Search town or barangay (e.g. Talakag, Bukidnon)"
+              }
+              onChange={(event) => {
+                const val = event.target.value;
+                setPinQuery(val);
+                searchPlaces(val);
+              }}
+              onFocus={() => {
+                if (pinResults.length > 0) setShowPinResults(true);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setShowPinResults(false);
+              }}
+              onClear={() => {
+                searchPlaces.cancel();
+                setPinQuery("");
+                setPinResults([]);
+                setShowPinResults(false);
+              }}
+              aria-label={ceb ? "Pangita og lungsod o barangay" : "Search town or barangay"}
+            />
+            {showPinResults && pinResults.length > 0 && (
+              <div className="absolute top-full left-0 mt-1.5 w-full overflow-hidden rounded-2xl border border-border-button-default bg-background-primary-default/95 p-1.5 shadow-xl backdrop-blur-xl">
+                {pinResults.map((item, idx) => (
+                  <button
+                    key={`${item.lat}-${item.lon}-${idx}`}
+                    type="button"
+                    onClick={() => selectPinSearchResult(item)}
+                    className="flex min-h-[44px] w-full cursor-pointer items-center truncate rounded-xl px-3 py-2 text-left text-body-medium text-text-primary transition-colors hover:bg-background-secondary-hover"
+                  >
+                    <span className="truncate">{item.display_name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Edge-to-Edge Satellite Map Surface */}
+          <section
+            id="field-map"
+            className={
+              onboarding
+                ? "relative min-h-[380px] flex-1 overflow-hidden rounded-[24px] border border-border-button-default bg-background-secondary-default shadow-card sm:min-h-[460px]"
+                : "rounded-[24px] border border-border-button-default bg-background-secondary-default p-1.5 shadow-card"
+            }
+          >
+            <div
+              className={
+                onboarding
+                  ? "absolute inset-1.5 overflow-hidden rounded-[18px]"
+                  : "field-map-frame overflow-hidden rounded-[18px]"
+              }
+            >
+              <Map
+                onLocationSelect={handleLocationSelect}
+                radius={scanRadius}
+                mapCenter={mapCenter}
+                selectedLocation={selectedLocation}
+              />
+            </div>
+          </section>
+
+          {saveError && (
+            <p
+              role="alert"
+              className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-[13px] font-medium text-red-400"
+            >
+              {saveError}
+            </p>
+          )}
+
+          {/* Bottom HIG Confirmation Dock */}
+          <footer className="flex flex-col gap-3 rounded-[24px] border border-border-button-default bg-background-inner-default p-3.5 shadow-card sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <p role="status" className="min-w-0 flex-1 text-[14px] leading-snug text-text-secondary">
+              {drawBoundary ? (
+                <>
+                  <b className="font-semibold text-text-primary tabular-nums">
+                    {boundary.length} {ceb ? "ka kanto" : boundary.length === 1 ? "corner" : "corners"}
+                    {estimatedArea ? ` · ${estimatedArea}` : ""}
+                  </b>{" "}
+                  ·{" "}
+                  {boundary.length < 3
+                    ? ceb
+                      ? "Pindota ang labing menos tulo ka kanto palibot sa uma."
+                      : "Tap at least three corners around your field."
+                    : !validBoundary
+                      ? ceb
+                        ? "Susiha ang sukod ug ayaw ipagkrus ang mga linya."
+                        : "Check the field size and avoid crossing edges."
+                      : outlineClosed
+                        ? ceb
+                          ? "Sirado na ang utlanan. Andam na i-confirm."
+                          : "Outline closed and ready to confirm."
+                        : boundary.length >= 50
+                          ? ceb
+                            ? "Kutob sa 50 ka kanto. Isira ang utlanan."
+                            : "50-corner limit reached. Close the outline."
+                          : ceb
+                            ? "Pindota ang unang kanto o 'Isira ang utlanan'."
+                            : "Tap the first corner or Close outline to finish."}
+                </>
+              ) : farmPin ? (
+                <>
+                  <b className="font-semibold text-text-primary tabular-nums">
+                    {farmPin.lat.toFixed(4)}° N, {farmPin.lng.toFixed(4)}° E
+                  </b>{" "}
+                  ·{" "}
+                  {ceb
+                    ? "Nabutang na ang pin. Pindota o guyora aron i-adjust."
+                    : "Pin placed. Tap elsewhere or drag to fine-tune."}
+                </>
+              ) : ceb ? (
+                "Pindota bisan asa sa mapa aron ibutang ang pin sa imong uma."
+              ) : (
+                "Tap anywhere on the satellite map to drop your farm pin."
+              )}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+              {drawBoundary ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="medium"
+                    data-haptic
+                    disabled={!boundary.length || savingOnboarding}
+                    onClick={() => (outlineClosed ? setOutlineClosed(false) : setFarmBoundary(boundary.slice(0, -1)))}
+                    className="min-h-[44px] rounded-full! px-4"
+                  >
+                    {ceb ? "Ibalik" : "Undo"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="medium"
+                    data-haptic
+                    disabled={!boundary.length || savingOnboarding}
+                    onClick={() => setFarmBoundary([])}
+                    className="min-h-[44px] rounded-full! px-4"
+                  >
+                    {ceb ? "Sugdi usab" : "Clear"}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="medium"
+                  data-haptic
+                  disabled={!farmPin || savingOnboarding}
+                  onClick={() => setFarmPin(null)}
+                  className="min-h-[44px] rounded-full! px-4"
+                >
+                  {ceb ? "Tangtangon ang pin" : "Clear pin"}
+                </Button>
+              )}
+
+              {drawBoundary && validBoundary && !outlineClosed ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="medium"
+                  data-haptic
+                  onClick={() => setOutlineClosed(true)}
+                  className="min-h-[48px] flex-1 rounded-full! px-6 font-semibold sm:flex-none"
+                >
+                  {ceb ? "Isira ang utlanan" : "Close outline"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="medium"
+                  leadingIcon={RiCheckLine}
+                  data-haptic
+                  disabled={(drawBoundary ? !validBoundary : !farmPin) || savingOnboarding}
+                  onClick={() => void saveFarm()}
+                  className="min-h-[48px] flex-1 rounded-full! px-6 font-semibold sm:flex-none"
+                >
+                  {savingOnboarding
+                    ? "Finishing setup…"
+                    : onboarding
+                      ? "Confirm & Finish"
+                      : ceb
+                        ? "Kumpirmaha ang uma"
+                        : "Confirm field"}
+                </Button>
+              )}
+            </div>
+          </footer>
+        </div>
+      </div>
+    );
+  }
+
+  // Standard Map Monitoring Tab
   return (
-    <div className={farmDraft ? "monitor-board monitor-board-setup" : "monitor-board"}>
-      {!farmDraft && (
+    <div className="monitor-board">
       <header className="flex flex-wrap items-end justify-between gap-3 px-0.5">
         <div className="min-w-0">
           <h1 className="text-title-1-medium text-text-primary">{ceb ? "Pagbantay sa uma" : "Field monitoring"}</h1>
@@ -168,11 +534,9 @@ export default function DashboardTab({
           </Button>
         )}
       </header>
-      )}
 
-      {/* BoardUI Nested Map Surface */}
-      <section id="field-map" className="monitor-grid flex flex-col gap-2! rounded-2xl bg-background-secondary-default p-2">
-        {isPlottingMainLocation && !farmDraft && (
+      <section id="field-map" className="flex flex-col gap-2 rounded-2xl bg-background-secondary-default p-2">
+        {isPlottingMainLocation && (
           <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-1">
             <div className="flex items-center gap-2.5">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-2lg bg-background-inner-default text-[var(--kabaw-green)] shadow-card">
@@ -191,187 +555,92 @@ export default function DashboardTab({
           </div>
         )}
 
-        {farmDraft && (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2lg bg-background-inner-default px-3.5 py-2.5 shadow-card">
-            <div className="min-w-0">
-              <SetupProgress step={2} bisaya={ceb} />
-              <strong className="mt-1 block text-headline-medium text-text-primary [overflow-wrap:anywhere]">{farmDraft.name}</strong>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <SegmentedControl
-                aria-label={ceb ? "Paagi sa pagpili sa uma" : "Mapping method"}
-                selectedKeys={new Set([drawBoundary ? "boundary" : "pin"])}
-                onSelectionChange={(keys) => {
-                  const next = [...keys][0];
-                  if (next === "boundary" || next === "pin") setDrawBoundary(next === "boundary");
-                }}
-              >
-                <SegmentedControlItem id="boundary">{ceb ? "Utlanan" : "Boundary"}</SegmentedControlItem>
-                <SegmentedControlItem id="pin">{ceb ? "Pin" : "Drop pin"}</SegmentedControlItem>
-              </SegmentedControl>
-              <Button type="button" variant="ghost" size="small" onClick={() => setIsPlottingMainLocation(false)}>
-                {ceb ? "Kanselahon" : "Cancel"}
-              </Button>
-            </div>
-          </div>
-        )}
-
         <div className="field-map-frame overflow-hidden rounded-2lg shadow-card">
-          <Map onLocationSelect={handleLocationSelect} radius={scanRadius} mapCenter={mapCenter} selectedLocation={selectedLocation} />
+          <Map
+            onLocationSelect={handleLocationSelect}
+            radius={scanRadius}
+            mapCenter={mapCenter}
+            selectedLocation={selectedLocation}
+          />
         </div>
 
-        {farmDraft && (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2lg bg-background-inner-default px-3.5 py-2.5 shadow-card">
-            <p role="status" className="min-w-0 flex-1 text-body-regular text-text-secondary">
-              {drawBoundary ? (
-                <>
-                  <b className="font-semibold text-text-primary tabular-nums">
-                    {boundary.length} {ceb ? "ka kanto" : boundary.length === 1 ? "corner" : "corners"}
-                    {estimatedArea ? ` · ${estimatedArea}` : ""}
-                  </b>{" "}
-                  ·{" "}
-                  {boundary.length < 3
-                    ? ceb
-                      ? "Pindota ang matag kanto sa uma. Kinahanglan labing menos tulo."
-                      : "Tap at least three corners around the field."
-                    : !validBoundary
-                      ? ceb
-                        ? "Susiha ang sukod ug ayaw ipagkrus ang mga linya."
-                        : "Check the field size and avoid crossing edges."
-                      : outlineClosed
-                        ? ceb
-                          ? "Sirado na ang utlanan. Susiha una ang porma."
-                          : "Outline closed. Check it before saving."
-                        : boundary.length >= 50
-                          ? ceb
-                            ? "Kutob sa 50 ka kanto. Isira ang utlanan."
-                            : "50-corner limit. Close the outline."
-                          : ceb
-                            ? "Pindota ang unang kanto aron masira ang utlanan."
-                            : "Tap the first corner to close, or add another."}
-                </>
-              ) : farmPin ? (
-                ceb ? (
-                  "Nabutang na ang pin. Pindota ang mapa aron ibalhin."
-                ) : (
-                  "Pin placed. Tap again to move it."
-                )
-              ) : ceb ? (
-                "Pindota ang tunga sa imong uma."
-              ) : (
-                "Tap the center of your field."
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2lg bg-background-inner-default px-3.5 py-2.5 shadow-card">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption-1-medium text-text-secondary">
+              <strong className="text-body-medium text-text-primary">Sentinel-2</strong>
+              <span>
+                {selectedField?.boundary
+                  ? ceb
+                    ? "Utlanan sa uma"
+                    : "Field boundary"
+                  : `${scanRadius} m ${ceb ? "sukod" : "radius"}`}
+              </span>
+              {scanResult && (
+                <span className="tabular-nums">
+                  {ceb ? "Naobserbahan · " : "Observed · "}
+                  {scanResult.observation_date || (ceb ? "Walay petsa" : "Date unavailable")}
+                </span>
               )}
+            </div>
+            <Chip variant="caption" color={loading || scanResult ? "lime" : "soft"} className="gap-1.5" role="status">
+              {loading ? (
+                <RiLoader4Line className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+              ) : scanResult ? (
+                <StatusDot color="green" halo={false} />
+              ) : (
+                <span className="inline-block size-1.5 shrink-0 rounded-full bg-text-tertiary/60" aria-hidden />
+              )}
+              {status}
+            </Chip>
+          </div>
+
+          {error && !loading && (
+            <p
+              role="alert"
+              className="rounded-2lg border border-border-button-default bg-background-inner-default px-3.5 py-2.5 text-body-regular text-text-primary shadow-card"
+            >
+              {error}
             </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {drawBoundary && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="small"
-                  data-haptic
-                  disabled={!boundary.length}
-                  onClick={() => (outlineClosed ? setOutlineClosed(false) : setFarmBoundary(boundary.slice(0, -1)))}
-                >
-                  {ceb ? "Ibalik" : "Undo"}
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="secondary"
-                size="small"
-                data-haptic
-                disabled={drawBoundary ? !boundary.length : !farmPin}
-                onClick={() => (drawBoundary ? setFarmBoundary([]) : setFarmPin(null))}
-              >
-                {ceb ? "Sugdi usab" : "Reset"}
-              </Button>
-              {drawBoundary && validBoundary && !outlineClosed ? (
-                <Button type="button" variant="primary" size="small" data-haptic onClick={() => setOutlineClosed(true)}>
-                  {ceb ? "Isira ang utlanan" : "Close outline"}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="small"
-                  data-haptic
-                  disabled={drawBoundary ? !validBoundary : !farmPin}
-                  onClick={saveFarm}
-                >
-                  {ceb ? "I-save ang uma" : "Save field"}
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
+          )}
 
-        {/* Sentinel-2 Telemetry Strip (BoardUI Inner Band) */}
-        {!farmDraft && (
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2lg bg-background-inner-default px-3.5 py-2.5 shadow-card">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption-1-medium text-text-secondary">
-                <strong className="text-body-medium text-text-primary">Sentinel-2</strong>
-                <span>{selectedField?.boundary ? (ceb ? "Utlanan sa uma" : "Field boundary") : `${scanRadius} m ${ceb ? "sukod" : "radius"}`}</span>
-                {scanResult && (
-                  <span className="tabular-nums">
-                    {ceb ? "Naobserbahan · " : "Observed · "}
-                    {scanResult.observation_date || (ceb ? "Walay petsa" : "Date unavailable")}
+          {(loading || scanResult) && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-busy={loading}>
+              <div className="flex items-center justify-between gap-3 rounded-2lg bg-background-inner-default px-3.5 py-3 shadow-card">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-2lg bg-background-secondary-default text-[var(--kabaw-green)]">
+                    <RiLeafFill className="size-4" aria-hidden />
                   </span>
-                )}
+                  <div className="min-w-0">
+                    <p className="truncate text-body-medium text-text-primary">
+                      {ceb ? "Pagkalunhaw sa tanom" : "Vegetation greenness"}
+                    </p>
+                    <p className="text-caption-1-regular text-text-secondary">NDVI</p>
+                  </div>
+                </div>
+                <strong className="shrink-0 text-title-1-medium text-text-primary tabular-nums">
+                  {loading ? <Skeleton shape="text" className="h-7 w-14" /> : ndviReady ? scanResult!.ndvi_score.toFixed(2) : "—"}
+                </strong>
               </div>
-              <Chip variant="caption" color={loading || scanResult ? "lime" : "soft"} className="gap-1.5" role="status">
-                {loading ? (
-                  <RiLoader4Line className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
-                ) : scanResult ? (
-                  <StatusDot color="green" halo={false} />
-                ) : (
-                  <span className="inline-block size-1.5 shrink-0 rounded-full bg-text-tertiary/60" aria-hidden />
-                )}
-                {status}
-              </Chip>
+
+              <div className="flex items-center justify-between gap-3 rounded-2lg bg-background-inner-default px-3.5 py-3 shadow-card">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-2lg bg-background-secondary-default text-[var(--kabaw-green)]">
+                    <RiDropFill className="size-4" aria-hidden />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-body-medium text-text-primary">
+                      {ceb ? "Tubig sa ibabaw" : "Surface water indicator"}
+                    </p>
+                    <p className="text-caption-1-regular text-text-secondary">NDWI</p>
+                  </div>
+                </div>
+                <strong className="shrink-0 text-title-1-medium text-text-primary tabular-nums">
+                  {loading ? <Skeleton shape="text" className="h-7 w-14" /> : ndwiReady ? scanResult!.ndwi_score.toFixed(2) : "—"}
+                </strong>
+              </div>
             </div>
-
-            {error && !loading && (
-              <p role="alert" className="rounded-2lg border border-border-button-default bg-background-inner-default px-3.5 py-2.5 text-body-regular text-text-primary shadow-card">
-                {error}
-              </p>
-            )}
-
-            {(loading || scanResult) && (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-busy={loading}>
-                <div className="flex items-center justify-between gap-3 rounded-2lg bg-background-inner-default px-3.5 py-3 shadow-card">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-2lg bg-background-secondary-default text-[var(--kabaw-green)]">
-                      <RiLeafFill className="size-4" aria-hidden />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-body-medium text-text-primary">{ceb ? "Pagkalunhaw sa tanom" : "Vegetation greenness"}</p>
-                      <p className="text-caption-1-regular text-text-secondary">NDVI</p>
-                    </div>
-                  </div>
-                  <strong className="shrink-0 text-title-1-medium text-text-primary tabular-nums">
-                    {loading ? <Skeleton shape="text" className="h-7 w-14" /> : ndviReady ? scanResult!.ndvi_score.toFixed(2) : "—"}
-                  </strong>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 rounded-2lg bg-background-inner-default px-3.5 py-3 shadow-card">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-2lg bg-background-secondary-default text-[var(--kabaw-green)]">
-                      <RiDropFill className="size-4" aria-hidden />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-body-medium text-text-primary">{ceb ? "Tubig sa ibabaw" : "Surface water indicator"}</p>
-                      <p className="text-caption-1-regular text-text-secondary">NDWI</p>
-                    </div>
-                  </div>
-                  <strong className="shrink-0 text-title-1-medium text-text-primary tabular-nums">
-                    {loading ? <Skeleton shape="text" className="h-7 w-14" /> : ndwiReady ? scanResult!.ndwi_score.toFixed(2) : "—"}
-                  </strong>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </section>
     </div>
   );

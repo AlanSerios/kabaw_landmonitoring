@@ -1,8 +1,6 @@
 "use client";
 
-import { SetupProgress } from "./SetupProgress";
 import { useEffect, useState, useRef } from "react";
-import dynamic from "next/dynamic";
 import {
   RiAddLine,
   RiAlertLine,
@@ -11,27 +9,21 @@ import {
   RiCloudy2Line,
   RiDeleteBinLine,
   RiDropFill,
-  RiDropLine,
   RiLeafFill,
   RiMapPin2Line,
-  RiMapPinLine,
   RiPlantFill,
   RiPlantLine,
   RiRefreshLine,
-  RiSunLine,
 } from "@remixicon/react";
 import { Button, ButtonLink } from "@/components/base/buttons/button";
 import { Chip } from "@/components/base/badges/chip";
 import { Counter } from "@/components/base/badges/counter";
 import { StatusDot } from "@/components/base/badges/status-dot";
 import { ProgressTrack } from "@/components/base/progress/progress";
-import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { runAction } from "@/lib/actions";
 import { useAppStore, type MonitoredBase, type ScanResult } from "@/store";
 import { cx } from "@/utils/cx";
-
-const Kabi = dynamic(() => import("./KabiMascot"), { ssr: false });
 
 export const crops = {
   corn: "Corn / Mais",
@@ -199,166 +191,7 @@ const formatShortWeekday = (date: string, ceb: boolean) => {
   return ceb ? (weekdayCeb[en] ?? en) : en;
 };
 
-const formatDate = (date: string) =>
-  new Intl.DateTimeFormat("en-PH", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(
-    new Date(date + "T00:00:00Z"),
-  );
-
 const numeric = (n: number | null | undefined, unit: string) => (n == null ? "—" : `${Math.round(n)}${unit}`);
-
-function ForecastStrip({ forecast }: { forecast: Forecast }) {
-  const ceb = useAppStore((state) => state.farmerLanguage === "ceb");
-  return (
-    <div className="grid grid-cols-3 gap-2">
-      {forecast.days.slice(0, 3).map((day) => (
-        <div
-          key={day.date}
-          className="flex min-w-0 flex-col items-center gap-1.5 rounded-2lg bg-background-inner-default px-2 py-3 text-center shadow-card"
-        >
-          <span className="truncate text-caption-1-medium text-text-secondary">{formatDate(day.date)}</span>
-          {day.rain == null ? (
-            <RiCloudy2Line className="size-5 text-foreground-icon-secondary" aria-hidden />
-          ) : day.rain > 0 ? (
-            <RiDropLine className="size-5 text-[var(--kabaw-green)]" aria-hidden />
-          ) : (
-            <RiSunLine className="size-5 text-[var(--kabaw-green)]" aria-hidden />
-          )}
-          <strong className="text-title-2-medium text-text-primary tabular-nums">{numeric(day.max, "°C")}</strong>
-          <small className="text-caption-1-regular text-text-secondary tabular-nums">{numeric(day.rain, " mm")}</small>
-          <small className="text-caption-1-regular text-text-tertiary tabular-nums">
-            {numeric(day.probability, ceb ? "% ulan" : "% rain")}
-          </small>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ForecastPanel({ result, status }: ReturnType<typeof useForecast>) {
-  const ceb = useAppStore((state) => state.farmerLanguage === "ceb");
-  return (
-    <section className="flex flex-col gap-2.5 rounded-2xl bg-background-secondary-default p-2.5">
-      <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
-        <div>
-          <h2 className="text-headline-medium text-text-primary">{ceb ? "Panahon sa sunod 3 ka adlaw" : "Next 3 days"}</h2>
-          <p className="text-caption-1-regular text-text-secondary">Open-Meteo</p>
-        </div>
-        <Chip variant="caption" color="soft">
-          {result?.cached ? (ceb ? "Natipig" : "Cached") : "3-day"}
-        </Chip>
-      </div>
-      {result ? (
-        <>
-          <ForecastStrip forecast={result} />
-          <p className="px-1.5 text-caption-1-regular text-text-secondary">
-            {result.cached ? (ceb ? "Natipig nga forecast · " : "Saved forecast · ") : ceb ? "Nakuha " : "Retrieved "}
-            {new Date(result.fetchedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}
-            {ceb ? ". Banabana kini sa panahon sa inyong lugar." : ". Forecast for the surrounding area."}
-          </p>
-        </>
-      ) : (
-        <div className="rounded-2lg bg-background-inner-default p-4 text-body-regular text-text-secondary shadow-card" role="status">
-          {status === "loading"
-            ? ceb
-              ? "Gikuha ang forecast…"
-              : "Getting the forecast…"
-            : ceb
-              ? "Walay forecast karon. Tan-awa ang pahibalo sa PAGASA."
-              : "Forecast unavailable. Check PAGASA for updates."}
-        </div>
-      )}
-      <div className="px-1">
-        <ButtonLink
-          variant="secondary"
-          size="small"
-          href="https://www.pagasa.dost.gov.ph/agri-weather"
-          target="_blank"
-          rel="noreferrer"
-          trailingIcon={RiArrowRightLine}
-        >
-          {ceb ? "Mga pahibalo sa PAGASA" : "Official PAGASA advisories"}
-        </ButtonLink>
-      </div>
-    </section>
-  );
-}
-
-function FarmWelcome({ bisaya, onStart, onSkip }: { bisaya: boolean; onStart: () => void; onSkip: () => void }) {
-  const setFarmerLanguage = useAppStore((state) => state.setFarmerLanguage);
-  const steps = [
-    { Icon: RiPlantLine, label: bisaya ? "Pilia ang tanom" : "Choose your crop" },
-    { Icon: RiMapPinLine, label: bisaya ? "Itudlo ang uma" : "Pin your farm" },
-    { Icon: RiCloudy2Line, label: bisaya ? "Tan-awa ang panahon" : "Check the weather" },
-  ];
-  return (
-    <section className="farm-welcome" aria-labelledby="farm-welcome-title">
-      <div className="mb-3">
-        <SegmentedControl
-          aria-label={bisaya ? "Pinulongan" : "Language"}
-          selectedKeys={new Set([bisaya ? "ceb" : "en"])}
-          onSelectionChange={(keys) => {
-            const next = [...keys][0];
-            if (next === "ceb" || next === "en") setFarmerLanguage(next);
-          }}
-        >
-          <SegmentedControlItem id="ceb">Bisaya</SegmentedControlItem>
-          <SegmentedControlItem id="en">English</SegmentedControlItem>
-        </SegmentedControl>
-      </div>
-      <div className="welcome-meadow">
-        <svg viewBox="0 0 200 160" aria-hidden="true">
-          <defs>
-            <clipPath id="meadow">
-              <circle cx="100" cy="82" r="75" />
-            </clipPath>
-          </defs>
-          <g clipPath="url(#meadow)">
-            <rect width="200" height="160" fill="#d9eadb" />
-            <circle cx="141" cy="45" r="18" fill="#ffdc87" />
-            <path d="M0 93 Q45 40 105 86 T200 67 V160 H0" fill="#afcfaa" />
-            <path d="M0 120 Q92 90 124 85 T200 57 V160 H0" fill="#85b38a" />
-            <path d="M0 84 Q96 87 200 149 V160 H0" fill="#c3d997" />
-            <path d="M0 160 Q89 95 200 98 V160" fill="#78a872" />
-            <path
-              d="M22 106 Q64 104 101 118 M36 125 Q65 115 89 122 M75 158 Q115 113 188 107 M115 162 Q134 126 185 119"
-              fill="none"
-              stroke="#f9f5c8"
-              strokeWidth="2"
-              opacity=".7"
-            />
-          </g>
-          <ellipse cx="100" cy="141" rx="39" ry="5" fill="#15381f" opacity=".22" />
-        </svg>
-        <Kabi mode="welcome" label="Kabi" />
-      </div>
-      <h1 id="farm-welcome-title">{bisaya ? "Maayong adlaw! Ako si Kabi." : "Welcome to KABAW. I’m Kabi."}</h1>
-      <p>
-        {bisaya
-          ? "Ibutang ang imong uma sa mapa aron makita ang lokal nga panahon ug masubay ang imong mga tanom."
-          : "Add your field to see local weather and track changes in your crops."}
-      </p>
-      <ol className="welcome-steps" role="list">
-        {steps.map(({ Icon, label }, index) => (
-          <li key={label}>
-            <span>
-              <Icon size={24} aria-hidden />
-              <b aria-hidden="true">{index + 1}</b>
-            </span>
-            {label}
-          </li>
-        ))}
-      </ol>
-      <div className="flex flex-wrap items-center justify-center gap-2.5">
-        <Button type="button" data-haptic variant="primary" size="medium" trailingIcon={RiArrowRightLine} onClick={onStart} className="min-h-[44px] px-5">
-          {bisaya ? "I-set up ang uma" : "Set up my farm"}
-        </Button>
-        <Button type="button" data-haptic variant="secondary" size="medium" onClick={onSkip} className="min-h-[44px] px-4">
-          {bisaya ? "Unya na" : "Maybe later"}
-        </Button>
-      </div>
-    </section>
-  );
-}
 
 export function FarmToday({ onScan }: { onScan: (lat: number, lng: number) => void }) {
   const state = useAppStore();
@@ -370,8 +203,6 @@ export function FarmToday({ onScan }: { onScan: (lat: number, lng: number) => vo
     savedObservations,
     profileName,
     farmerLanguage,
-    completedField,
-    setActiveTab,
   } = state;
   const farm =
     monitoredBases.find((f) =>
@@ -384,19 +215,7 @@ export function FarmToday({ onScan }: { onScan: (lat: number, lng: number) => vo
   const forecastCached = forecast.result?.cached;
   const forecastFetchedAt = forecast.result?.fetchedAt;
   const farmName = farm?.name;
-  const [welcomeDismissed, setWelcomeDismissed] = useState<boolean | null>(null);
   const lastScan = useRef("");
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      try {
-        setWelcomeDismissed(localStorage.getItem("kabaw-welcome-dismissed") === "true");
-      } catch {
-        setWelcomeDismissed(false);
-      }
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, []);
 
   useEffect(() => {
     if (!farm || (scanResult?.lat === farm.lat && scanResult?.lng === farm.lng)) return;
@@ -444,43 +263,7 @@ export function FarmToday({ onScan }: { onScan: (lat: number, lng: number) => vo
           ];
 
   const guide = farm?.crop ? guides[farm.crop] : undefined;
-  if (!monitoredBases.length && welcomeDismissed === null) return null;
-  if (!farm && welcomeDismissed === false) {
-    return (
-      <FarmWelcome
-        bisaya={ceb}
-        onStart={() => useAppStore.getState().setShowMainBaseModal(true)}
-        onSkip={() => {
-          localStorage.setItem("kabaw-welcome-dismissed", "true");
-          setWelcomeDismissed(true);
-        }}
-      />
-    );
-  }
-  if (farm && completedField === farm.id) {
-    return (
-      <section className="mx-auto flex w-full max-w-[720px] flex-col gap-3 py-2">
-        <SetupProgress step={3} bisaya={ceb} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-title-1-medium text-text-primary [overflow-wrap:anywhere]">{farm.name}</h1>
-          <Chip variant="bold" color="lime" className="gap-1.5" role="status">
-            <StatusDot color="green" halo={false} />
-            {ceb ? "Natipigan na ang uma" : "Field saved"}
-          </Chip>
-        </div>
-        <ForecastPanel {...forecast} />
-        <div className="rounded-2xl bg-background-secondary-default p-4">
-          <h2 className="text-headline-medium text-text-primary">{msg[ceb ? 1 : 0]}</h2>
-          <p className="mt-1 text-body-regular text-text-secondary">{msg[ceb ? 3 : 2]}</p>
-        </div>
-        <div>
-          <Button type="button" variant="primary" size="medium" trailingIcon={RiArrowRightLine} onClick={() => setActiveTab("map")} className="min-h-[44px]">
-            {ceb ? "Ablihi ang mapa" : "Open field map"}
-          </Button>
-        </div>
-      </section>
-    );
-  }
+
   if (!farm) {
     return (
       <section className="mx-auto flex min-h-[min(64dvh,620px)] max-w-[460px] flex-col items-center justify-center gap-4 px-4 text-center">
@@ -488,8 +271,14 @@ export function FarmToday({ onScan }: { onScan: (lat: number, lng: number) => vo
           <RiPlantFill className="size-6" aria-hidden />
         </span>
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-[22px] leading-snug font-semibold tracking-[-0.02em] text-text-primary">
-            {profileName ? (ceb ? "Maayong adlaw, " : "Hi, ") + profileName + "." : ceb ? "Maayong adlaw." : "Welcome."}
+          <h1 className="text-[24px] leading-snug font-semibold tracking-[-0.025em] text-text-primary">
+            {profileName
+              ? ceb
+                ? `Maayong adlaw, ${profileName}!`
+                : `Hi, ${profileName}!`
+              : ceb
+                ? "Maayong pag-abot sa KABAW"
+                : "Welcome to KABAW"}
           </h1>
           <p className="max-w-sm text-body-regular text-text-secondary">
             {ceb
@@ -497,7 +286,15 @@ export function FarmToday({ onScan }: { onScan: (lat: number, lng: number) => vo
               : "Add your field to see the local forecast and dated satellite observations."}
           </p>
         </div>
-        <Button type="button" variant="primary" size="medium" leadingIcon={RiAddLine} data-haptic onClick={() => runAction("add")} className="min-h-[48px] rounded-full! px-6 shadow-[0_8px_30px_rgba(36,92,64,0.22)]">
+        <Button
+          type="button"
+          variant="primary"
+          size="medium"
+          leadingIcon={RiAddLine}
+          data-haptic
+          onClick={() => runAction("add")}
+          className="min-h-[48px] rounded-full! px-6 shadow-[0_8px_30px_rgba(36,92,64,0.22)]"
+        >
           {ceb ? "Ibutang ang akong uma" : "Add my field"}
         </Button>
       </section>
@@ -616,7 +413,13 @@ function TodayDashboard({
             {farm.name} · {farm.crop ? crops[farm.crop] : ceb ? "Wala pay tanom" : "Crop not set"}
           </p>
           <h1 className="mt-1 text-title-1-medium text-text-primary [overflow-wrap:anywhere]">
-            {ceb ? "Maayong adlaw" : "Today"}, {profileName || farm.name}
+            {profileName
+              ? ceb
+                ? `Maayong adlaw, ${profileName}!`
+                : `Hi, ${profileName}!`
+              : ceb
+                ? `Karon sa ${farm.name}`
+                : `Today at ${farm.name}`}
           </h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <Chip variant="caption" color="soft">
@@ -1351,21 +1154,5 @@ export function MyFarmHome() {
         </>
       )}
     </section>
-  );
-}
-
-export function FarmProfile() {
-  const { monitoredBases, primaryBaseId, selectedLocation, farmerLanguage } = useAppStore();
-  const farm =
-    monitoredBases.find((f) =>
-      selectedLocation ? f.lat === selectedLocation.lat && f.lng === selectedLocation.lng : f.id === primaryBaseId,
-    ) ?? monitoredBases.find((f) => f.id === primaryBaseId);
-  if (!farm) return null;
-  const ceb = farmerLanguage === "ceb";
-  return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      <CropProfileCard farm={farm} ceb={ceb} />
-      <FieldJournalCard key={farm.id} farm={farm} ceb={ceb} />
-    </div>
   );
 }

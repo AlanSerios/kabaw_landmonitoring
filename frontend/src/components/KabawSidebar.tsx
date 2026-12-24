@@ -10,41 +10,63 @@ import {
   RiFolder3Line,
   RiFolderOpenLine,
   RiHome7Fill,
+  RiKey2Line,
+  RiLogoutBoxRLine,
   RiMapPin2Line,
   RiMapPinLine,
   RiMore2Fill,
   RiPlantLine,
-  RiUser3Line,
 } from "@remixicon/react";
 import { DashboardSidebar, type DashboardNavTab } from "@/components/application/dashboard/dashboard-sidebar";
 import { Chip } from "@/components/base/badges/chip";
 import { Counter } from "@/components/base/badges/counter";
 import { Button } from "@/components/base/buttons/button";
+import { InputOtp } from "@/components/base/input-otp/input-otp";
 import { TreeView, TreeViewItem } from "@/components/base/tree-view/tree-view";
 import { runAction } from "@/lib/actions";
+import { updateRecoveryPin } from "@/lib/auth";
 import { useAppStore } from "@/store";
 import { cx } from "@/utils/cx";
-import CloudAccount from "./CloudAccount";
+import CloudAccount, { accountEnabled } from "./CloudAccount";
 
 function AccountMenu({ collapsed }: { collapsed: boolean }) {
-  const { profileName, setProfileName, farmerLanguage } = useAppStore();
+  const { profileName, setProfileName, farmerLanguage, authAccount, signOut, setToastMessage } =
+    useAppStore();
   const [name, setName] = useState(profileName);
   const [open, setOpen] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [pinMsg, setPinMsg] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
   const ceb = farmerLanguage === "ceb";
 
   return (
-    <DialogTrigger isOpen={open} onOpenChange={(value) => { if (value) setName(profileName); setOpen(value); }}>
+    <DialogTrigger
+      isOpen={open}
+      onOpenChange={(value) => {
+        if (value) {
+          setName(profileName);
+          setPinOpen(false);
+          setCurrentPassword("");
+          setNewPin("");
+          setPinMsg("");
+        }
+        setOpen(value);
+      }}
+    >
       <AriaButton
         aria-label={ceb ? "Account ug profile" : "Account profile"}
         className="flex min-w-0 w-full cursor-pointer items-center gap-2 rounded-lg p-1 text-left outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-background-tertiary-default text-text-primary">
-          {profileName ? <span className="text-sm font-semibold">{profileName.charAt(0).toUpperCase()}</span> : <RiUser3Line className="size-4" />}
+        <span className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-full border border-border-button-default bg-background-tertiary-default text-text-primary">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/kabi-head.svg" alt="" width={26} height={26} className="size-6.5 object-contain" />
         </span>
         {!collapsed && (
           <>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-text-primary">
-              {profileName || (ceb ? "Akong profile" : "My account")}
+              {profileName || authAccount?.name || (ceb ? "Akong profile" : "My account")}
             </span>
             <RiArrowDownSLine className="size-4 shrink-0 text-text-secondary" />
           </>
@@ -53,16 +75,34 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
       <Popover
         placement="right top"
         offset={12}
-        className="kabaw-sidebar-popover z-[11000] max-h-[calc(100dvh-40px)] w-64 max-w-[calc(100vw-24px)] overflow-y-auto rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xl"
+        className="kabaw-sidebar-popover z-[11000] max-h-[calc(100dvh-40px)] w-72 max-w-[calc(100vw-24px)] overflow-y-auto rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xl"
       >
         <Dialog className="outline-none" aria-label={ceb ? "Imong profile" : "Account profile"}>
-          <h2 className="text-sm font-semibold text-text-primary">{ceb ? "Imong profile" : "Your profile"}</h2>
-          <p className="mt-1 text-xs text-text-secondary">{ceb ? "Natipigan niini nga device" : "Saved on this device"}</p>
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-2xl border border-border-button-default bg-background-secondary-default">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/kabi-head.svg" alt="" width={30} height={30} className="size-7.5 object-contain" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-semibold text-text-primary">
+                {profileName || authAccount?.name || (ceb ? "Imong profile" : "Your profile")}
+              </h2>
+              {authAccount && (
+                <p className="truncate text-xs text-text-secondary">{authAccount.identifier}</p>
+              )}
+            </div>
+          </div>
+
           <form
             className="mt-4 flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               setProfileName(name);
+              setToastMessage({
+                type: "success",
+                title: ceb ? "Natipigan ang ngalan" : "Profile saved",
+                text: name.trim(),
+              });
               setOpen(false);
             }}
           >
@@ -75,13 +115,99 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
               onChange={(event) => setName(event.target.value)}
               maxLength={60}
               placeholder={ceb ? "Imong ngalan" : "Your name"}
-              className="w-full rounded-lg border border-border-button-default bg-background-primary-default px-3 py-2 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+              className="h-10 w-full rounded-xl border border-border-button-default bg-background-secondary-default px-3 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             />
-            <Button type="submit" size="small" className="mt-1 w-full">
+            <Button type="submit" size="small" className="mt-1 w-full rounded-full!">
               {ceb ? "Tipigi ang profile" : "Save profile"}
             </Button>
           </form>
-          <CloudAccount />
+
+          {authAccount && (
+            <div className="mt-3 border-t border-border-button-default pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setPinOpen((prev) => !prev);
+                  setPinMsg("");
+                }}
+                className="flex w-full cursor-pointer items-center justify-between rounded-xl px-2 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-background-secondary-hover hover:text-text-primary"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <RiKey2Line className="size-3.5 text-[var(--kabaw-green)]" aria-hidden />
+                  {ceb ? "Usba ang 4-digit PIN" : "Update 4-digit recovery PIN"}
+                </span>
+                <RiArrowDownSLine
+                  className={cx("size-4 transition-transform", pinOpen && "rotate-180")}
+                  aria-hidden
+                />
+              </button>
+
+              {pinOpen && (
+                <form
+                  className="mt-2 flex flex-col gap-2.5 rounded-xl bg-background-secondary-default p-2.5"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    if (!currentPassword || !/^\d{4}$/.test(newPin) || pinBusy) return;
+                    setPinBusy(true);
+                    setPinMsg("");
+                    try {
+                      await updateRecoveryPin({ password: currentPassword, newPin });
+                      setCurrentPassword("");
+                      setNewPin("");
+                      setPinMsg(ceb ? "Nausab na ang 4-digit PIN." : "4-digit recovery PIN updated.");
+                    } catch (err) {
+                      setPinMsg(err instanceof Error ? err.message : "Unable to update PIN.");
+                    } finally {
+                      setPinBusy(false);
+                    }
+                  }}
+                >
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder={ceb ? "Kasamtangang password" : "Current password"}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-border-button-default bg-background-primary-default px-2.5 text-xs text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                  />
+                  <InputOtp
+                    length={4}
+                    value={newPin}
+                    onChange={setNewPin}
+                    aria-label="New 4-digit recovery PIN"
+                    className="justify-center gap-1.5 [&_input]:size-10 [&_input]:rounded-xl [&_input]:text-sm"
+                  />
+                  <Button
+                    type="submit"
+                    size="small"
+                    disabled={!currentPassword || !/^\d{4}$/.test(newPin) || pinBusy}
+                    className="w-full rounded-full!"
+                  >
+                    {pinBusy ? "Saving…" : ceb ? "Tipigi ang PIN" : "Save new PIN"}
+                  </Button>
+                  {pinMsg && <p className="text-center text-[11px] text-text-secondary">{pinMsg}</p>}
+                </form>
+              )}
+            </div>
+          )}
+
+          {accountEnabled && <CloudAccount />}
+
+          <div className="mt-3 border-t border-border-button-default pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="small"
+              leadingIcon={RiLogoutBoxRLine}
+              onClick={() => {
+                setOpen(false);
+                signOut();
+              }}
+              className="w-full rounded-full!"
+            >
+              {ceb ? "Gawas sa account" : "Sign out"}
+            </Button>
+          </div>
         </Dialog>
       </Popover>
     </DialogTrigger>

@@ -1,152 +1,197 @@
-/* KABAW appearance. Keep terrain, markers and satellite tiles in their original colors. */
-:root { --hairline: 1px; }
-@media (min-resolution: 2dppx) { :root { --hairline: .5px; } }
+/* KABAW appearance & Apple HIG touch/material baseline */
+:root {
+  --hairline: 1px;
+}
+@media (min-resolution: 2dppx) {
+  :root {
+    --hairline: 0.5px;
+  }
+}
 
 .workspace-shell {
   font-family: -apple-system, BlinkMacSystemFont, var(--font-inter), system-ui, sans-serif;
   padding-inline: max(env(safe-area-inset-left), 0px) max(env(safe-area-inset-right), 0px);
 }
-@media (min-width:1024px) {
-  .workspace-shell { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+@media (min-width: 1024px) {
+  .workspace-shell {
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  }
 }
-.workspace-header {padding-top:calc(12px + env(safe-area-inset-top)) !important}
-.workspace-shell :is(h1,h2) {text-wrap:balance;letter-spacing:-.035em}
-.workspace-shell :is(.field-reading strong,.farmer-day strong) {font-variant-numeric:tabular-nums}
-.workspace-shell :is(.board-map-control,.board-primary,.board-secondary,.today-language,.place-actions button,.farm-setup-dialog button,.setup-weather a,.setup-weather button,.kabaw-sidebar a[aria-label]) {min-height:44px}
-.workspace-shell :is(.board-primary,.board-secondary,.plot-save,.welcome-start,.bg-button-primary,.board-map-control) {border-radius:14px}
-.workspace-shell .welcome-start {border-radius:999px;min-width:224px}
-.workspace-shell .board-search input {font-size:16px}
-.workspace-shell .board-search {border-radius:14px}
-@media (prefers-reduced-motion:no-preference) {
-  .workspace-shell :is(button,a.board-secondary) {transition:background-color .16s,color .16s,scale .14s,filter .14s}
-  .workspace-shell button:not(:disabled):active {scale:.975;filter:brightness(.88)}
+.workspace-header {
+  padding-top: calc(12px + env(safe-area-inset-top)) !important;
+}
+.workspace-shell :is(h1, h2) {
+  text-wrap: balance;
+  letter-spacing: -0.035em;
+}
+.workspace-shell :is(.board-map-control, .board-primary, .board-secondary, .place-actions button, .kabaw-sidebar a[aria-label]) {
+  min-height: 44px;
+}
+.workspace-shell :is(.board-primary, .board-secondary, .bg-button-primary, .board-map-control) {
+  border-radius: 14px;
 }
 
-/* Dark appearance: black workspace, gray controls, accent for decisions. */
-.dark .workspace-main {background:var(--kabaw-canvas);border-color:var(--kabaw-line)}
-.dark .workspace-header {
-  background:var(--kabaw-base)!important;
-  border-bottom:var(--hairline) solid var(--kabaw-line);
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-shell :is(button, a.board-secondary) {
+    transition: background-color 0.16s, color 0.16s, scale 0.14s, filter 0.14s;
+  }
+  .workspace-shell button:not(:disabled):active {
+    scale: 0.975;
+    filter: brightness(0.9);
+  }
 }
-.dark .farmer-mobile-nav {background:var(--kabaw-panel);border-top-width:var(--hairline)}
-.dark .farmer-mobile-nav button[aria-current] {background:transparent;color:var(--kabaw-green)}
-.dark .board-search {background:var(--kabaw-panel);border-color:transparent}
-.dark .board-search input::placeholder {color:#a8a8ae;opacity:1}
-.dark .board-search:focus-within {box-shadow:0 0 0 2px var(--kabaw-green)}
-.dark .kabaw-sidebar a[aria-current][aria-label] {background:var(--kabaw-raised);box-shadow:none}
-.dark .kabaw-sidebar a[aria-current][aria-label] svg,
-.dark .kabaw-sidebar .place-link a[aria-current] span {color:var(--kabaw-green)}
-.dark .place-row:hover,.dark .place-row:focus-within {background:var(--kabaw-panel)}
-.dark .place-row:has(a[aria-current]) {background:var(--kabaw-raised)}
-.dark .place-actions,.dark .kabaw-sidebar-popover,.dark .farm-setup-dialog {
-  background:var(--kabaw-panel);border:var(--hairline) solid var(--kabaw-line);
-  box-shadow:0 12px 36px #0006;
+
+/* Dark appearance: true black canvas, #1C1C1E elevated surfaces, crisp hairline borders, restrained sage green accent */
+.dark .workspace-main {
+  background: var(--kabaw-canvas);
+  border-color: var(--kabaw-line);
 }
-.dark .place-actions button:not(.confirm-delete):hover {background:var(--kabaw-pressed)}
-.dark .place-actions .danger-text {color:#ff817a}
-.dark :is(.place-actions,.farm-setup-dialog)::backdrop {background:#0009}
-.dark .workspace-scroll:has(.farm-welcome)::before {opacity:.42}
-.dark .welcome-steps span {background:var(--kabaw-panel);color:var(--kabaw-green)}
-.dark .welcome-steps b {border-color:black;background:var(--kabaw-green);color:var(--kabaw-on-green)}
-.dark .welcome-steps li::after {border-color:#535356}
-.dark .welcome-meadow > svg {filter:saturate(.82) brightness(.92)}
-.dark .workspace-shell :is(.board-primary,.welcome-start,.plot-save,.bg-button-primary):not(:disabled),
+.dark .board-search {
+  background: var(--kabaw-panel);
+  border-color: var(--kabaw-line);
+}
+.dark .board-search input::placeholder {
+  color: #8e8e93;
+  opacity: 1;
+}
+.dark .board-search:focus-within {
+  border-color: var(--kabaw-green);
+  box-shadow: 0 0 0 2px rgb(137 213 164 / 24%);
+}
+.dark .kabaw-sidebar a[aria-current][aria-label] {
+  background: var(--kabaw-raised);
+  box-shadow: none;
+}
+.dark .kabaw-sidebar a[aria-current][aria-label] svg {
+  color: var(--kabaw-green);
+}
+.dark .kabaw-sidebar-popover {
+  background: var(--kabaw-panel);
+  border: var(--hairline) solid var(--kabaw-line);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 55%);
+}
+.dark .place-actions::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+.dark :is(.board-primary, .bg-button-primary):not(:disabled),
 .dark .kabaw-sidebar-popover .bg-button-primary:not(:disabled) {
-  background:var(--kabaw-green);color:var(--kabaw-on-green);box-shadow:none;font-weight:650;
+  background: var(--kabaw-green);
+  color: var(--kabaw-on-green);
+  box-shadow: none;
+  font-weight: 650;
 }
-.dark .workspace-shell :is(.board-primary,.welcome-start,.plot-save,.bg-button-primary):not(:disabled):hover {background:#a0e1b7}
-.dark .workspace-shell :is(.board-secondary,.board-map-control,.setup-weather a,.farmer-panel a[class*="bg-background"]) {
-  background:var(--kabaw-raised);color:var(--kabaw-ink);border:var(--hairline) solid var(--kabaw-line);box-shadow:none;
+.dark :is(.board-primary, .bg-button-primary):not(:disabled):hover {
+  background: #a0e1b7;
 }
-.dark .workspace-shell :is(.board-secondary,.board-map-control):hover {background:var(--kabaw-pressed)}
-.dark .workspace-shell .board-map-control svg {color:var(--kabaw-green)}
-.dark .leaflet-bar {border:none;border-radius:13px;overflow:hidden;box-shadow:0 2px 8px #0005}
-.dark .leaflet-bar a {background:var(--kabaw-panel);color:white;border-color:var(--kabaw-line)}
-.workspace-shell .leaflet-container .leaflet-control-zoom a {width:44px;height:44px;line-height:44px}
-.dark .leaflet-bar a.leaflet-disabled {color:#999}
-.dark .leaflet-container .leaflet-control-attribution {background:#121214de;color:#f2f2f7}
-.dark .leaflet-control-attribution a {color:#b8daff}
-.dark #dashboard .monitor-map,.dark #dashboard .monitor-observations {border-width:0;background:var(--kabaw-panel)}
-.dark .monitor-board-setup .plot-toolbar [role=group] {background:var(--kabaw-raised);border:none}
-.dark .plot-toolbar button[aria-pressed=true] {background:#505054;color:#fff;box-shadow:0 1px 3px #0005}
-.dark .plot-save:disabled {background:var(--kabaw-raised);color:var(--kabaw-muted);opacity:1}
-.dark .boardui-chip-lime {background:#89d5a41a;color:var(--kabaw-green)}
-.dark .boardui-chip-yellow {background:#ffc65a1a;color:#ffd486}
-.dark .status-dot.ready {background:var(--kabaw-green)}
-.dark .data-error {color:#ffafa5;background:transparent}
-.dark :is(.setup-pair,.farm-setup-name,.farm-profile-grid,.place-actions,.farmer-field-selector) :is(input,select,textarea) {
-  background:var(--kabaw-raised);border:var(--hairline) solid var(--kabaw-line);color:var(--kabaw-ink);min-height:44px;
+.dark :is(.board-secondary, .board-map-control) {
+  background: var(--kabaw-raised);
+  color: var(--kabaw-ink);
+  border: var(--hairline) solid var(--kabaw-line);
+  box-shadow: none;
 }
-.dark .farm-setup-dialog .farm-welcome-actions {background:var(--kabaw-panel)}
-.dark .farm-crop-options label:has(:checked) {border-color:var(--kabaw-line)}
-.dark .farm-crop-options input {accent-color:var(--kabaw-green)}
-.dark .farm-setup-dialog .farm-welcome-actions button:last-child {color:var(--kabaw-muted)}
-.dark .field-tools summary strong,.dark .field-journal summary {color:var(--kabaw-green);text-decoration:none}
-.dark .farmer-workspace .farmer-weather-strip {padding-block:8px;background:var(--kabaw-panel);border-radius:16px}
-.dark .farmer-workspace .farmer-day {border-left-width:var(--hairline);color:var(--kabaw-muted)}
-.dark .farmer-day strong {font-size:clamp(18px,3vw,24px)}
-.dark .farmer-workspace .farmer-source {font-size:13px;line-height:1.5}
-.dark .field-readings,.dark .place-actions footer,.dark .farmer-workspace .farmer-panel {border-top-width:var(--hairline)}
-.dark .field-reading:first-child {border-right-width:var(--hairline)}
-.dark .farm-crop-options label,.dark .place-actions h2 {border-bottom-width:var(--hairline)}
+.dark :is(.board-secondary, .board-map-control):hover {
+  background: var(--kabaw-pressed);
+}
+.dark .board-map-control svg {
+  color: var(--kabaw-green);
+}
 
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-  @media not (prefers-reduced-transparency:reduce) {
-    .dark :is(.place-actions,.kabaw-sidebar-popover,.farmer-mobile-nav,.workspace-shell .board-map-control,.leaflet-bar a) {
-      background:rgb(32 32 34 / 91%);
-      -webkit-backdrop-filter:blur(20px) saturate(130%);
-      backdrop-filter:blur(20px) saturate(130%);
+/* Leaflet map controls */
+.dark .leaflet-bar {
+  border: none;
+  border-radius: 13px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 45%);
+}
+.dark .leaflet-bar a {
+  background: var(--kabaw-panel);
+  color: #f5f5f7;
+  border-color: var(--kabaw-line);
+}
+.leaflet-container .leaflet-control-zoom a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+}
+.dark .leaflet-bar a.leaflet-disabled {
+  color: #8e8e93;
+}
+.dark .leaflet-container .leaflet-control-attribution {
+  background: rgb(18 18 20 / 88%);
+  color: #f2f2f7;
+}
+.dark .leaflet-control-attribution a {
+  color: #89d5a4;
+}
+.dark .saved-outline {
+  stroke: #9ce9ae;
+  fill: #57ae74;
+  filter: drop-shadow(0 1px 1px #0b241e);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .dark :is(.kabaw-sidebar-popover, .board-map-control, .leaflet-bar a) {
+      background: rgb(28 28 30 / 88%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      backdrop-filter: blur(20px) saturate(140%);
     }
   }
 }
 
-@media(max-width:767px) {
-  .workspace-header .mobile-header-actions button {min-width:44px;min-height:44px}
-  .workspace-header .board-search input {min-height:42px}
-  .workspace-shell .setup-weather {padding-top:0;gap:8px}
-  .workspace-shell .setup-weather .farmer-panel {padding:10px 0}
-  .workspace-shell .setup-weather .farmer-weather-strip {padding-block:0;margin-block:12px}
-  .workspace-shell .setup-weather .farmer-day {gap:4px;padding-block:10px}
-  .workspace-shell .setup-weather .farmer-source {margin:8px 0 12px}
-  .workspace-shell .setup-weather > p {font-size:15px;line-height:1.45}
-  .workspace-shell .setup-weather > button {position:sticky;bottom:0;z-index:1}
-  .dark .setup-weather > button {box-shadow:0 0 0 6px var(--kabaw-canvas)}
-  .dark .farm-setup-dialog {padding-bottom:max(16px,env(safe-area-inset-bottom))}
-}
-.dark .saved-outline {stroke:#9ce9ae;fill:#57ae74;filter:drop-shadow(0 1px 1px #0b241e)}
-.dark .farmer-advice-main > button[data-kabi-mode] {
-  background:radial-gradient(circle closest-side at 50% 55%,#38383b 98%,transparent 100%);
-}
-.workspace-shell .farmer-advice-main .bg-button-primary {min-height:44px;border-radius:14px}
-@media (prefers-reduced-transparency:reduce) {
-  .workspace-header {backdrop-filter:none}
+.kabaw-sidebar .farm-signature {
+  min-height: 36px;
+  border-top: var(--hairline) solid var(--kabaw-line);
+  letter-spacing: 0.12em;
 }
 
-/* Four destinations for field work. */
-.kabaw-sidebar .workspace-nav-active {background:#246847!important;box-shadow:none!important}
-.dark .kabaw-sidebar .workspace-nav-active {background:var(--kabaw-panel)!important;box-shadow:inset 3px 0 var(--kabaw-green)!important}
-.dark .kabaw-sidebar .workspace-nav-active :is(span,svg) {color:var(--kabaw-green)!important}
-.kabaw-sidebar .farm-signature {min-height:36px;border-top:1px solid var(--kabaw-line);letter-spacing:.12em}
+/* Floating pill bottom tab bar (< 1024px) */
 .mobile-tabbar {
-  position:fixed;left:50%;bottom:max(9px,env(safe-area-inset-bottom));transform:translateX(-50%);
-  z-index:9990;display:grid;grid-template-columns:repeat(4,minmax(62px,1fr));gap:2px;
-  width:min(calc(100% - 28px),410px);padding:5px;
-  border:1px solid var(--kabaw-line);border-radius:24px;
-  background:rgb(249 249 251 / 91%);box-shadow:0 8px 30px #0002;
-  backdrop-filter:blur(24px) saturate(145%);-webkit-backdrop-filter:blur(24px) saturate(145%);
+  position: fixed;
+  left: 50%;
+  bottom: max(9px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 9990;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(62px, 1fr));
+  gap: 2px;
+  width: min(calc(100% - 28px), 410px);
 }
-.mobile-tabbar button {min-height:51px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:19px;color:var(--kabaw-muted);font-size:10px;font-weight:550}
-.mobile-tabbar button[aria-current] {background:#e7f1e8;color:#1f7048;font-weight:700}
-.dark .mobile-tabbar {background:rgb(28 28 30 / 91%);box-shadow:0 8px 30px #0008}
-.dark .mobile-tabbar button[aria-current] {background:#37373a;color:#9ce9ae}
-@media(max-width:1023px) {
-  .workspace-shell {padding-bottom:0}
-  .workspace-main {padding-bottom:76px}
-  .farmer-mobile-nav {display:none!important}
+.mobile-tabbar button {
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--kabaw-muted);
+  font-size: 10px;
+  font-weight: 550;
+  cursor: pointer;
 }
-@media(min-width:1024px) {
- .mobile-tabbar {display:none}
+.mobile-tabbar button[aria-current] {
+  color: var(--kabaw-green);
+  font-weight: 700;
 }
-@media(prefers-reduced-transparency:reduce) {
- .mobile-tabbar {backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--kabaw-panel)}
+@media (max-width: 1023px) {
+  .workspace-shell {
+    padding-bottom: 0;
+  }
+  .workspace-main {
+    padding-bottom: 76px;
+  }
+}
+@media (min-width: 1024px) {
+  .mobile-tabbar {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .workspace-header .mobile-header-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .workspace-header .board-search input {
+    min-height: 42px;
+  }
 }

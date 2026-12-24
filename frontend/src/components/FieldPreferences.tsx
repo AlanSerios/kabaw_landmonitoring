@@ -20,6 +20,7 @@ import { Chip } from "@/components/base/badges/chip";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control/segmented-control";
 import { Switch } from "@/components/base/switch/switch";
 import { useAppStore } from "@/store";
+import { KABAW_RELEASE } from "@/lib/version";
 
 type Prefs = { haptics: boolean; rainAlerts: boolean; reminders: boolean; rainMm: number; time: string };
 const defaults: Prefs = { haptics: true, rainAlerts: false, reminders: false, rainMm: 10, time: "08:00" };
@@ -176,7 +177,7 @@ export default function FieldPreferences() {
     );
   }
 
-  const currentTheme = theme === "light" || theme === "dark" || theme === "system" ? theme : "system";
+  const currentTheme = theme === "light" || theme === "dark" || theme === "system" ? theme : "dark";
 
   return (
     <section className="mx-auto flex w-full max-w-[760px] flex-col gap-5 pb-8">
@@ -244,8 +245,8 @@ export default function FieldPreferences() {
                   if (next === "ceb" || next === "en") useAppStore.getState().setFarmerLanguage(next);
                 }}
               >
-                <SegmentedControlItem id="ceb">Bisaya</SegmentedControlItem>
                 <SegmentedControlItem id="en">English</SegmentedControlItem>
+                <SegmentedControlItem id="ceb">Bisaya</SegmentedControlItem>
               </SegmentedControl>
             </div>
           </div>
@@ -445,6 +446,9 @@ export default function FieldPreferences() {
           </div>
         </div>
       </section>
+      <p className="px-3.5 text-caption-1-regular text-text-tertiary">
+        KABAW {KABAW_RELEASE.version} · Build {KABAW_RELEASE.build}
+      </p>
     </section>
   );
 }

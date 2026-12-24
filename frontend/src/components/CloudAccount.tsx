@@ -102,7 +102,7 @@ export default function CloudAccount() {
       if (!isWorkspace(data.workspace)) throw new Error("Saved workspace format is invalid.");
       const w = data.workspace;
       const primary = w.monitoredBases.find(f=>f.id===w.primaryBaseId) ?? null;
-      useAppStore.setState({profileName:w.profileName,farmerLanguage:w.farmerLanguage,monitoredBases:w.monitoredBases,
+      useAppStore.setState({profileName:w.profileName,farmerLanguage:w.farmerLanguage,hasCompletedOnboarding:true,monitoredBases:w.monitoredBases,
         primaryBaseId:primary?.id ?? null,mainLocation:primary,waypoints:w.waypoints,savedObservations:w.savedObservations,
         scanResult:null,selectedLocation:null,locationName:"",mapCenter:primary?{lat:primary.lat,lng:primary.lng}:null,activeTab:"today"});
       setRemote({exists:true,updatedAt:data.updated_at});setMessage("Your account workspace is restored.");
@@ -112,11 +112,11 @@ export default function CloudAccount() {
   return <div className="mt-4 border-t border-border-button-default pt-3 flex flex-col gap-2">
     <h3 className="text-xs font-semibold text-text-primary">Cloud account</h3>
     {!session ? <form className="flex flex-col gap-2" onSubmit={e=>{e.preventDefault();void authenticate(false);}}>
-      <label className="text-xs text-text-secondary">Email<input type="email" required autoComplete="email" className="farm-input w-full mt-1" value={email} onChange={e=>setEmail(e.target.value)}/></label>
-      <label className="text-xs text-text-secondary">Password<input type="password" required minLength={6} autoComplete="current-password" className="farm-input w-full mt-1" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+      <label className="text-xs text-text-secondary">Email<input type="email" required autoComplete="email" className="mt-1 h-10 w-full rounded-xl border border-border-button-default bg-background-secondary-default px-3 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+      <label className="text-xs text-text-secondary">Password<input type="password" required minLength={6} autoComplete="current-password" className="mt-1 h-10 w-full rounded-xl border border-border-button-default bg-background-secondary-default px-3 text-sm text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring" value={password} onChange={e=>setPassword(e.target.value)}/></label>
       <Button type="submit" size="small" disabled={busy}>Sign in</Button><Button type="button" variant="secondary" size="small" disabled={busy || !email || password.length<6} onClick={()=>void authenticate(true)}>Create account</Button>
     </form> : <><p className="text-xs text-text-secondary break-all">{session.user.email}</p><p className="text-xs text-text-secondary">{remote?.exists ? `Last backup: ${new Date(remote.updatedAt!).toLocaleString()}` : remote ? "No account backup yet" : "Checking account storage…"}</p>
-      {confirmSave ? <><p className="text-xs text-text-secondary">Replace your account backup with this device's farm data?</p><Button size="small" disabled={busy} onClick={()=>void saveCloud()}>Confirm save</Button><Button variant="secondary" size="small" onClick={()=>setConfirmSave(false)}>Cancel</Button></> : <Button size="small" disabled={busy || !remote} onClick={()=>remote?.exists ? setConfirmSave(true) : void saveCloud()}>Save device workspace</Button>}
+      {confirmSave ? <><p className="text-xs text-text-secondary">Replace your account backup with this device&apos;s farm data?</p><Button size="small" disabled={busy} onClick={()=>void saveCloud()}>Confirm save</Button><Button variant="secondary" size="small" onClick={()=>setConfirmSave(false)}>Cancel</Button></> : <Button size="small" disabled={busy || !remote} onClick={()=>remote?.exists ? setConfirmSave(true) : void saveCloud()}>Save device workspace</Button>}
       {confirmRestore ? <><p className="text-xs text-text-secondary">Restore this account backup and replace the current device workspace?</p><Button size="small" disabled={busy} onClick={()=>void restoreCloud()}>Confirm restore</Button><Button size="small" variant="secondary" onClick={()=>setConfirmRestore(false)}>Cancel</Button></> : <Button size="small" variant="secondary" disabled={busy || !remote?.exists} onClick={()=>setConfirmRestore(true)}>Restore account workspace</Button>}
       <Button size="small" variant="secondary" disabled={busy} onClick={()=>{void supabase?.auth.signOut();setMessage("Signed out. Device workspace stays available.");}}>Sign out</Button></>}
     {message && <p className="text-xs text-text-secondary" role="status">{message}</p>}

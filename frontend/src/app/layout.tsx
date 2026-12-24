@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { inter, geistMono } from "./fonts";
 import "./globals.css";
 import "../styles/appearance.css";
-import "../styles/preferences.css";
 import "../styles/workspace-ios.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 
@@ -42,7 +41,7 @@ export default function RootLayout({
         <ThemeProvider
           attribute="class"
           storageKey="boardui:theme"
-          defaultTheme="light"
+          defaultTheme="dark"
           enableSystem
           disableTransitionOnChange
         >
